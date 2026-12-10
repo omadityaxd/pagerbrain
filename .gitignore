@@ -25,3 +25,6 @@ Thumbs.db
 # Local scratch output (raw eval results under evals/results/ ARE tracked)
 *.log
 tmp/
+
+# Personal Claude Code settings
+.claude/settings.local.json
