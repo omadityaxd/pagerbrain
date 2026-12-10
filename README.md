@@ -4,7 +4,9 @@
 trouble, investigates it with read-only tools, and writes an incident report where every claim
 cites its evidence.**
 
-> Work in progress, built in phases. Phase 1 (setup and verification) is done. The scoreboard,
+> Work in progress, built in phases. Phase 1 (setup and verification) and Phase 2 (Reelplane
+> observability: structured logs with correlation ids, a Postgres log store, metric views and
+> the read-only `oncall_reader` role, on Reelplane's `observability` branch) are done. The scoreboard,
 > architecture and eval results arrive with later phases, and only as measured numbers.
 
 ## What it will do
