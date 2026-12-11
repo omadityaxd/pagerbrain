@@ -201,3 +201,25 @@ def test_tool_output_is_redacted_before_anyone_sees_it(reader_db: ReaderDatabase
     assert "[REDACTED:ip]" in logs.content
     assert refused.id == "E2" and not refused.ok
     assert refused.content.startswith("refused: only SELECT")
+
+
+def test_an_empty_log_search_says_where_the_newest_match_is(reader_db: ReaderDatabase) -> None:
+    out = LogsTool(reader_db).run(LogsArgs(minutes=1, service="cron"))
+    none = LogsTool(reader_db).run(LogsArgs(minutes=1, contains="no such text anywhere"))
+
+    assert "The newest entry matching these filters (any time) is at 20" in out
+    assert none.endswith("No entry matches these filters at any time.")
+
+
+def test_an_unknown_column_error_lists_the_real_columns(reader_db: ReaderDatabase) -> None:
+    with pytest.raises(ToolError) as raised:
+        SqlTool(reader_db).run(SqlArgs(query="select claimed_at from oncall.jobs"))
+
+    message = str(raised.value)
+    assert 'column "claimed_at" does not exist' in message
+    assert "oncall.jobs columns: id, video_id" in message
+
+
+def test_an_unknown_view_error_lists_the_views(reader_db: ReaderDatabase) -> None:
+    with pytest.raises(ToolError, match="Readable views: projects, videos"):
+        SqlTool(reader_db).run(SqlArgs(query="select * from oncall.nope"))

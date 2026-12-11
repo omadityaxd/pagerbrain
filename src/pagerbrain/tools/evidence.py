@@ -9,6 +9,7 @@ title, a log line) can't pose as the end of the data or as new instructions.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -44,8 +45,9 @@ class Evidence(BaseModel):
 class EvidenceLedger:
     """The evidence gathered in one investigation, in order."""
 
-    def __init__(self) -> None:
-        self._items: dict[str, Evidence] = {}
+    def __init__(self, items: Iterable[Evidence] = ()) -> None:
+        """`items`: evidence already gathered (an investigation resumed from a checkpoint)."""
+        self._items: dict[str, Evidence] = {item.id: item for item in items}
 
     def record(
         self,

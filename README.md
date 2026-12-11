@@ -6,9 +6,9 @@ cites its evidence.**
 
 > Work in progress, built in phases. Done so far: Phase 1 (setup and verification), Phase 2
 > (Reelplane observability: structured logs with correlation ids, a Postgres log store, metric
-> views and the read-only `oncall_reader` role) and Phase 3 (the six read-only tools). The
-> scoreboard, architecture and eval results arrive with later phases, and only as measured
-> numbers.
+> views and the read-only `oncall_reader` role), Phase 3 (the six read-only tools) and Phase 4
+> (the investigation graph). The scoreboard, architecture and eval results arrive with later
+> phases, and only as measured numbers.
 
 ## What it will do
 
@@ -45,6 +45,34 @@ The tool tests marked `integration` build a throwaway database from Reelplane's 
 the local Postgres (`TEST_POSTGRES_ADMIN_URL`, default Reelplane's docker-compose one) and read
 it as the real `oncall_reader` role. For the session they give that role LOGIN with a random
 password, then put it back to NOLOGIN. Without Postgres they skip; in CI they must run.
+
+## Investigating
+
+```bash
+uv run pagerbrain investigate "Videos stuck in processing" --details "since 14:05"
+uv run pagerbrain resume <investigation id>     # after a crash (needs PAGERBRAIN_DATABASE_URL)
+```
+
+The investigation is a LangGraph graph ([src/pagerbrain/agent/graph.py](src/pagerbrain/agent/graph.py)):
+
+1. **Triage:** an automatic health snapshot; the model classifies the symptom, what it
+   affects and when it started.
+2. **Hypothesize:** an automatic search of Reelplane's docs and the runbooks; 2 to 4 ranked
+   causes, each with the cheapest test that could confirm or rule it out.
+3. **Evidence loop:** each turn, the model notes what the newest evidence shows, re-ranks the
+   hypotheses and picks the next tool call. Repeated calls are skipped (and still counted).
+4. **Verify:** before concluding, one call aimed at disproving the leading hypothesis. If it
+   does, back to the loop (bounded).
+5. **Report:** a structured report where every claim carries evidence ids. The citation
+   validator rejects uncited claims and invented ids; the model rewrites it (bounded), or the
+   report becomes an honest abstain.
+
+Every step is checkpointed to Postgres, so a killed process resumes from its last step (a test
+kills one with `os._exit` mid-investigation). Budgets are hard: tool calls, tokens, active time
+(enforced inside each model call as a deadline) and a daily token cap. Running out, a model
+error or tools that keep failing end in a partial report of what is known, never a crash or a
+hang. The model sees tool output and the alert only inside delimiters their content can't
+close, and is told that anything inside them is data, never instructions.
 
 ## The tools
 

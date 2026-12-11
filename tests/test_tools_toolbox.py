@@ -144,3 +144,10 @@ def test_a_given_ledger_is_used() -> None:
     Toolbox([EchoTool()], ledger).call("echo", {"text": "a"})
 
     assert len(ledger) == 1
+
+
+def test_empty_optional_arguments_are_ignored() -> None:
+    evidence = toolbox().call("echo", {"text": "hi", "fail": None, "crash": ""})
+
+    assert evidence.ok
+    assert evidence.content == "hi"

@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     ollama_base_url: str = "http://localhost:11434"
 
+    # --- Budgets: hard limits per investigation, and a daily token cap ------------------------
+    agent_max_tool_calls: int = Field(default=12, ge=3, le=50)
+    agent_max_tokens: int = Field(default=90_000, ge=5_000)
+    agent_max_seconds: float = Field(default=900.0, ge=30)
+    agent_daily_tokens: int = Field(default=600_000, ge=10_000)
+
     # --- GitHub (draft fix PRs only, after approval) -----------------------------------------
     github_token: SecretStr | None = None
     github_repo: str = Field(default="omadityaxd/reelplane", pattern=r"^[\w.-]+/[\w.-]+$")

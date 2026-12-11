@@ -93,7 +93,9 @@ class Toolbox:
             ok, text = False, f"unknown tool {name!r}; available: {', '.join(self._tools)}"
         else:
             try:
-                args = tool.args_model.model_validate(raw_args or {})
+                # Models send "" or null for arguments they don't mean to set.
+                given = {k: v for k, v in (raw_args or {}).items() if v not in ("", None)}
+                args = tool.args_model.model_validate(given)
                 args_record = args.model_dump(mode="json")
                 ok, text = True, tool.run(args)
             except ValidationError as error:

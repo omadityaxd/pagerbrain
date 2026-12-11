@@ -166,3 +166,22 @@ def reader_url() -> Iterator[str]:
 @pytest.fixture
 def reader_db(reader_url: str) -> ReaderDatabase:
     return ReaderDatabase(SecretStr(reader_url))
+
+
+@pytest.fixture
+def agent_db_url() -> Iterator[str]:
+    """A fresh, empty database for the agent's own data (checkpoints, usage)."""
+    admin_url = os.environ.get(ADMIN_URL_ENV, DEFAULT_ADMIN_URL)
+    try:
+        admin = psycopg.connect(admin_url, autocommit=True, connect_timeout=3)
+    except psycopg.OperationalError:
+        _unavailable(f"no Postgres at {ADMIN_URL_ENV} (default: Reelplane's docker-compose one)")
+    name = f"pagerbrain_agent_test_{secrets.token_hex(4)}"
+    try:
+        admin.execute(pgsql.SQL("create database {}").format(pgsql.Identifier(name)))
+        yield urlunsplit(urlsplit(admin_url)._replace(path=f"/{name}"))
+    finally:
+        admin.execute(
+            pgsql.SQL("drop database if exists {} with (force)").format(pgsql.Identifier(name))
+        )
+        admin.close()

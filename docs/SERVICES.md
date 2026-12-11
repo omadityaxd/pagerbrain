@@ -24,13 +24,13 @@ point at systems other than Reelplane later. The Python package and CLI are `pag
 | ------------------------------- | ---------------------- | ------------------------------------------------------------------------ |
 | Python                          | 3.15                   | 3.15.3 is current; uv ships 3.15.2 today. EOL 2031-10                    |
 | uv (packaging, venv, lockfile)  | 0.13.13                | `uv_build` backend                                                       |
-| LangGraph                       | 1.3.1                  | Phase 4. `StateGraph` + Postgres checkpointer for durable runs           |
-| langgraph-checkpoint-postgres   | 3.2.1                  | Phase 4                                                                  |
+| LangGraph                       | 1.3.2                  | Phase 4. `StateGraph` + Postgres checkpointer for durable runs           |
+| langgraph-checkpoint-postgres   | 3.3.0                  | Phase 4                                                                  |
 | psycopg (3) + psycopg-pool      | 3.3.10 / 3.3.4         |                                                                          |
 | Pydantic / pydantic-settings    | 2.14.4 / 2.16.4        |                                                                          |
 | FastAPI / Uvicorn               | 0.166.0 / 0.56.0       | Phase 7                                                                  |
 | httpx                           | 0.29.0                 |                                                                          |
-| google-genai / groq / anthropic | 3.9.0 / 1.7.0 / 2.19.0 | Official SDKs, behind one provider interface (Phase 4)                   |
+| (no LLM SDKs)                   | n/a                    | Changed in Phase 4: plain HTTPS through httpx, see note 7               |
 | sqlglot                         | 30.40.0                | Phase 3: parse SQL, allow `SELECT` only (second layer after the DB role) |
 | Ruff (lint + format)            | 0.17.6                 |                                                                          |
 | mypy (strict)                   | 2.4.1                  | Chosen over `ty` 1.3 for its mature Pydantic plugin                      |
@@ -72,6 +72,16 @@ point at systems other than Reelplane later. The Python package and CLI are `pag
 6. **Repo layout:** the Python code is one package, `src/pagerbrain/` (subpackages `agent`,
    `tools`, `watcher`, `evals`, `api`), so it installs and type-checks as one unit.
    `chaos/`, `evals/results/`, `web/` and `docs/` stay top-level as the brief laid out.
+7. **No LLM SDKs (Phase 4).** Groq, Gemini and Ollama all serve the OpenAI-compatible chat
+   API, and Anthropic's Messages API is one small POST, so `pagerbrain.llm` calls them with
+   httpx: two clients, one retry policy that waits out rate limits as the provider asks
+   (`retry-after`, `x-ratelimit-reset-*`), no three SDKs to keep in step.
+8. **Groq free tier, measured (2026-12-11):** this account serves `openai/gpt-oss-120b` and
+   `openai/gpt-oss-20b` (not `llama-3.3-70b-versatile`) at **8,000 tokens a minute** and 1,000
+   requests a day per model. One investigation is about 10–15 model calls of 1.5–5k tokens, so
+   the token-per-minute limit, not the daily one, sets the pace: a few minutes per
+   investigation. Prompts are kept small for this reason (older evidence appears as one-line
+   notes).
 
 ## Reelplane local stack (verified)
 

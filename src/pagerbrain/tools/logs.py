@@ -47,18 +47,16 @@ class LogsArgs(BaseModel):
         return self
 
 
-def _where(args: LogsArgs) -> tuple[sql.Composable, list[Any]]:
-    clauses: list[sql.Composable] = [
-        sql.SQL("ts >= coalesce(%s::timestamptz, now()) - make_interval(mins => %s)"),
-        sql.SQL("ts <= coalesce(%s::timestamptz, now())"),
-        sql.SQL("level = any(%s)"),
-    ]
-    params: list[Any] = [
-        args.until,
-        args.minutes,
-        args.until,
-        list(_LEVELS[_LEVELS.index(args.min_level) :]),
-    ]
+def _where(args: LogsArgs, *, window: bool = True) -> tuple[sql.Composable, list[Any]]:
+    """The filters as SQL with bound parameters; `window=False` drops the time window."""
+    clauses: list[sql.Composable] = [sql.SQL("level = any(%s)")]
+    params: list[Any] = [list(_LEVELS[_LEVELS.index(args.min_level) :])]
+    if window:
+        clauses += [
+            sql.SQL("ts >= coalesce(%s::timestamptz, now()) - make_interval(mins => %s)"),
+            sql.SQL("ts <= coalesce(%s::timestamptz, now())"),
+        ]
+        params += [args.until, args.minutes, args.until]
     for column, value in (
         ("service", args.service),
         ("request_id", args.request_id),
@@ -90,6 +88,14 @@ class LogsTool(Tool[LogsArgs]):
     def __init__(self, db: ReaderDatabase) -> None:
         self._db = db
 
+    def _newest_outside(self, args: LogsArgs) -> str:
+        """Where to look instead: the newest matching entry outside the window."""
+        where, params = _where(args, window=False)
+        result = self._db.query(
+            sql.SQL("select max(ts) from oncall.logs where {}").format(where), params, max_rows=1
+        )
+        return _newest_text(result.rows[0][0] if result.rows else None)
+
     def run(self, args: LogsArgs) -> str:
         where, params = _where(args)
         summary = self._db.query(
@@ -110,13 +116,20 @@ class LogsTool(Tool[LogsArgs]):
         )
         if not summary.rows:
             return (
-                f"No log entries match in the last {args.minutes} min (min level {args.min_level})."
+                f"No log entries match in the last {args.minutes} min (min level "
+                f"{args.min_level}). {self._newest_outside(args)}"
             )
         return (
             "Summary (all matches, by level/service/message):\n"
             f"{format_table(summary)}\n\n"
             f"Newest {len(entries.rows)} entries:\n{_entries(entries)}"
         )
+
+
+def _newest_text(newest: object) -> str:
+    if newest is None:
+        return "No entry matches these filters at any time."
+    return f"The newest entry matching these filters (any time) is at {cell(newest)}."
 
 
 def _entries(result: QueryResult) -> str:

@@ -110,6 +110,23 @@ def _check_relation(table: exp.Table, cte_names: set[str]) -> None:
     )
 
 
+def referenced_views(query: str) -> set[str]:
+    """The oncall views a query reads (qualified or not), for error hints. Never raises."""
+    try:
+        tree = sqlglot.parse_one(query, read="postgres")
+    except ParseError:
+        return set()
+    ctes = {str(cte.alias).lower() for cte in tree.find_all(exp.CTE)}
+    return {
+        str(t.name).lower()
+        for t in tree.find_all(exp.Table)
+        if t.name
+        and str(t.db).lower() in ("", ONCALL_SCHEMA)
+        and str(t.name).lower() not in ctes
+        and not str(t.name).lower().startswith("pg_")
+    }
+
+
 def check_select(query: str) -> str:
     """Returns the query if it is a single safe SELECT; raises ToolError otherwise."""
     if len(query) > MAX_QUERY_CHARS:

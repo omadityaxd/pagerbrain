@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pagerbrain.config import Settings
 from pagerbrain.tools.base import Tool, Toolbox, ToolError
 from pagerbrain.tools.db import ReaderDatabase
@@ -20,20 +22,23 @@ __all__ = [
     "ToolError",
     "Toolbox",
     "build_toolbox",
+    "build_tools",
 ]
 
 
-def build_toolbox(settings: Settings, ledger: EvidenceLedger | None = None) -> Toolbox:
-    """All six tools, wired from settings, recording into `ledger` (a new one if omitted)."""
+def build_tools(settings: Settings) -> list[Tool[Any]]:
+    """All six tools, wired from settings."""
     db = ReaderDatabase(settings.reelplane_reader_database_url)
-    return Toolbox(
-        [
-            SqlTool(db),
-            LogsTool(db),
-            MetricsTool(db),
-            HealthTool(db, settings.reelplane_api_url, settings.reelplane_storage_public_url),
-            GitTool(settings.reelplane_dir),
-            DocsTool(load_corpus(settings.reelplane_dir)),
-        ],
-        ledger,
-    )
+    return [
+        SqlTool(db),
+        LogsTool(db),
+        MetricsTool(db),
+        HealthTool(db, settings.reelplane_api_url, settings.reelplane_storage_public_url),
+        GitTool(settings.reelplane_dir),
+        DocsTool(load_corpus(settings.reelplane_dir)),
+    ]
+
+
+def build_toolbox(settings: Settings, ledger: EvidenceLedger | None = None) -> Toolbox:
+    """All six tools, recording into `ledger` (a new one if omitted)."""
+    return Toolbox(build_tools(settings), ledger)

@@ -102,3 +102,12 @@ def test_long_queries_are_refused() -> None:
 def test_unparseable_queries_are_refused() -> None:
     with pytest.raises(ToolError, match="could not parse"):
         check_select("select from where (")
+
+
+def test_referenced_views_are_found_for_error_hints() -> None:
+    from pagerbrain.tools.sql_guard import referenced_views
+
+    query = "with r as (select * from oncall.jobs) select * from r join videos v on true"
+
+    assert referenced_views(query) == {"jobs", "videos"}
+    assert referenced_views("select from where (") == set()
