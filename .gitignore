@@ -28,3 +28,6 @@ tmp/
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# Reelplane migrations checked out by CI
+.reelplane/

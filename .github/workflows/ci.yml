@@ -23,9 +23,35 @@ jobs:
     env:
       # CI never calls a real model.
       LLM_PROVIDER: fake
+      # The tool tests build a throwaway database from Reelplane's migrations (pinned below)
+      # and read it as the real `oncall_reader` role. Here they must run, not skip.
+      TEST_POSTGRES_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      REELPLANE_DIR: ${{ github.workspace }}/.reelplane
+      REQUIRE_INTEGRATION: "1"
+    services:
+      postgres:
+        # Production runs Postgres 17 (Supabase); the local stack runs 18.
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      # Reelplane's schema, at the commit the tools were built against (public repo). Bump
+      # this when Reelplane adds or changes an oncall view.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: omadityaxd/reelplane
+          ref: 6a3c1a3e53955bd7e1c941a372bd3694802b0b2b
+          path: .reelplane
+          sparse-checkout: packages/db/migrations
           persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

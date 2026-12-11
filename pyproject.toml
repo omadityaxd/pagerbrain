@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "sqlglot>=30.40.0",
 ]
 
 [project.scripts]

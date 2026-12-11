@@ -17,6 +17,9 @@ DEFAULT_REELPLANE_DIR = Path("C:/reelkit")
 # Reelplane's docker-compose defaults (docker-compose.yml in the Reelplane repo).
 DEFAULT_REELPLANE_LOCAL_DB = "postgres://reelplane:reelplane@localhost:54320/reelplane"
 DEFAULT_REELPLANE_LOCAL_STORAGE = "http://localhost:9000"
+DEFAULT_REELPLANE_API = "http://localhost:3000"
+# Where published media is publicly readable (local RustFS: path-style, bucket `reelplane`).
+DEFAULT_REELPLANE_STORAGE_PUBLIC = "http://localhost:9000/reelplane"
 
 
 class LlmProvider(StrEnum):
@@ -52,8 +55,11 @@ class Settings(BaseSettings):
     reelplane_dir: Path = DEFAULT_REELPLANE_DIR
     reelplane_local_database_url: SecretStr = SecretStr(DEFAULT_REELPLANE_LOCAL_DB)
     reelplane_local_storage_url: str = DEFAULT_REELPLANE_LOCAL_STORAGE
-    # Production, read-only (the oncall_reader role, verified TLS). Empty: local only.
+    # The agent's tools read Reelplane through the `oncall_reader` role: the chaos lab's local
+    # database, or production over verified TLS. Empty: the database tools say so.
     reelplane_reader_database_url: SecretStr | None = None
+    reelplane_api_url: str = DEFAULT_REELPLANE_API
+    reelplane_storage_public_url: str = DEFAULT_REELPLANE_STORAGE_PUBLIC
 
     # --- The agent's own database (incidents, investigations, checkpoints, eval runs) ---------
     pagerbrain_database_url: SecretStr | None = None
