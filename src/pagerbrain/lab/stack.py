@@ -18,7 +18,7 @@ import shutil
 import signal
 import subprocess
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -130,6 +130,23 @@ class Lab:
     @property
     def clip_path(self) -> Path:
         return self.paths.state / "clip.mp4"
+
+    @contextlib.contextmanager
+    def exclusive(self) -> Iterator[None]:
+        """One eval runner at a time: two would reset and break the same lab under each
+        other. A lock left by a runner that has since died is taken over."""
+        lock = self.paths.state / "runner.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        if lock.exists():
+            text = lock.read_text(encoding="utf-8").strip()
+            pid = int(text) if text.isdigit() else 0
+            if pid and pid != os.getpid() and self._pid_alive(pid):
+                raise LabError(f"another eval runner (pid {pid}) is using the lab")
+        lock.write_text(str(os.getpid()), encoding="utf-8")
+        try:
+            yield
+        finally:
+            lock.unlink(missing_ok=True)
 
     # --- docker -----------------------------------------------------------------------------
     def compose(

@@ -126,6 +126,10 @@ class EvalRunner:
         return self.folder / scenario.name / f"run-{n}.json"
 
     def run(self, scenarios: list[Scenario]) -> None:
+        with self.lab.exclusive():
+            self._run_all(scenarios)
+
+    def _run_all(self, scenarios: list[Scenario]) -> None:
         by_name = {s.name: s for s in scenarios}
         self._recover(by_name)
         for scenario in scenarios:

@@ -246,3 +246,18 @@ def test_a_rejected_feed_is_counted() -> None:
     assert traffic.feed() == []
     assert traffic.stats.feed_failures == 1
     assert "429" in traffic.stats.errors[0]
+
+
+def test_only_one_runner_uses_the_lab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lab, _ = make_lab(tmp_path)
+    lock = tmp_path / "chaos" / ".state" / "runner.lock"
+    with lab.exclusive():
+        assert lock.read_text(encoding="utf-8").isdigit()
+    assert not lock.exists()
+    lock.write_text("424242", encoding="utf-8")
+    monkeypatch.setattr(Lab, "_pid_alive", staticmethod(lambda pid: True))
+    with pytest.raises(LabError, match="another eval runner"), lab.exclusive():
+        pass
+    monkeypatch.setattr(Lab, "_pid_alive", staticmethod(lambda pid: False))
+    with lab.exclusive():  # a dead runner's lock is taken over
+        pass
