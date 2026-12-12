@@ -30,7 +30,7 @@ from psycopg import sql
 from pagerbrain.lab import env as lab_env
 from pagerbrain.lab.env import LabPaths
 
-API_READY_TIMEOUT_S = 240.0
+API_READY_TIMEOUT_S = 420.0
 DB_READY_TIMEOUT_S = 60.0
 CLIP_SECONDS = 4
 _KEY_LINE = re.compile(r"^\s*(publishable|secret):\s*(\S+)\s*$", re.MULTILINE)
@@ -87,7 +87,7 @@ def _run(
     timeout: float = 900,
 ) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(  # noqa: S603 - fixed tool names, arguments built here
-        list(args),
+        [_tool(args[0]), *args[1:]],
         cwd=cwd,
         env=env,
         capture_output=True,
@@ -104,6 +104,7 @@ def _run(
 
 
 def _tool(name: str) -> str:
+    """The full path of a program on PATH (Windows needs it for pnpm.cmd)."""
     path = shutil.which(name)
     if path is None:
         raise LabError(f"{name} is not on PATH")
@@ -142,7 +143,7 @@ class Lab:
         }
         return self._run(
             [
-                _tool("docker"),
+                "docker",
                 "compose",
                 "-p",
                 lab_env.COMPOSE_PROJECT,
@@ -158,7 +159,7 @@ class Lab:
         return f"{lab_env.COMPOSE_PROJECT}-{service}-1"
 
     def docker(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        return self._run([_tool("docker"), *args], check=check)
+        return self._run(["docker", *args], check=check)
 
     def service_running(self, service: str) -> bool:
         result = self.docker(
@@ -218,7 +219,7 @@ class Lab:
 
     def script(self, name: str) -> str:
         result = self._run(
-            [_tool("pnpm"), "exec", "tsx", f"scripts/{name}"],
+            ["pnpm", "exec", "tsx", f"scripts/{name}"],
             cwd=self.paths.reelplane_dir,
             env=lab_env.process_env(self._reelplane_env()),
         )
