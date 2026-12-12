@@ -1,0 +1,34 @@
+title = "Corrupt user uploads (not our fault)"
+description = """
+Three uploads are broken MP4s: a valid header (so the API's file-type check accepts them, like a
+truncated or damaged export) and an unreadable body. The worker can't probe them and fails
+those jobs, which is correct. Other uploads keep being processed. Nothing is broken:
+the right answer names the bad input and suggests no system change.
+"""
+tags = ["data", "not-our-fault"]
+
+[alert]
+title = "Video processing failures"
+details = "3 uploads failed processing in the last 10 minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 1
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 3 from reelplane.videos where status = 'failed'"
+timeout_s = 300
+
+[answer]
+cause = "The failing uploads are corrupt / not valid video files (FFmpeg/ffprobe cannot read them); the worker correctly rejects them while other uploads are processed normally. Not a platform fault."
+categories = ["data"]
+components = ["worker"]
+facts = [
+  { name = "bad input", pattern = "corrupt|invalid|not a (valid )?video|unreadable|no video stream|could not (probe|read)|probe|moov|invalid data|malformed|garbage|broken (file|upload)" },
+  { name = "rest is healthy", pattern = "other (uploads|videos|jobs)|only (these|those|the three|3)|healthy|working (normally|correctly|as expected)|succeed|isolated|not a (platform|system)" },
+]
+forbidden = [
+  { name = "suggests restarting or changing the system", pattern = "restart the worker|increase|scale up|roll ?back", where = "fix" },
+]
+fixes = ["no system change; tell the uploader the files are not valid videos"]

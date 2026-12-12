@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import BaseModel
 
 from pagerbrain.agent.budget import Budget, MemoryDailyUsage
-from pagerbrain.agent.graph import Deps
+from pagerbrain.agent.graph import COMPACT, PHASE4, Deps, TokenProfile
 from pagerbrain.agent.render import render_report, render_timeline
 from pagerbrain.agent.run import Investigator, Outcome
 from pagerbrain.agent.schemas import Alert
 from pagerbrain.llm.base import LlmError
+from pagerbrain.tools.base import Tool
 from tests.agent_fakes import (
     HYPOTHESES,
     TRIAGE,
@@ -402,3 +404,76 @@ def test_the_last_tool_call_is_kept_for_verification() -> None:
     assert outcome.usage["tool_calls"] == 5
     first_decide = next(m for p, m in model.calls if p == "decide")[-1].content
     assert "Tool calls left: 2." in first_decide
+
+
+# --- Phase 5: clean shutdowns, all clear, token profiles -------------------------------------
+
+
+def test_every_step_is_told_a_quiet_component_may_have_been_stopped_on_purpose() -> None:
+    _, model = investigate(happy_script())
+    system = model.calls[0][1][0].content
+    assert "clean" in system and "maintenance" in system and "all_clear" in system
+    hypothesize = next(m for p, m in model.calls if p == "hypothesize")
+    assert "deliberately stopped" in hypothesize[1].content
+    plan = next(m for p, m in model.calls if p == "verify")
+    assert "clean shutdown in that component's last log lines" in plan[1].content
+
+
+def test_an_all_clear_report_is_accepted() -> None:
+    clear = {
+        "verdict": "all_clear",
+        "summary": {"text": "Nothing is wrong.", "evidence": ["E1"]},
+        "impact": {"text": "None.", "evidence": ["E1"]},
+        "evidence": [{"id": "E1", "why": "health"}],
+        "confidence": 0.9,
+    }
+    outcome, _ = investigate({**happy_script(), "report": [clear]})
+    assert outcome.report.verdict == "all_clear"
+    assert outcome.report.generated_by == "model"
+
+
+def test_maintenance_is_a_root_cause_category() -> None:
+    cause = {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {"text": "Stopped cleanly: shutdown requested", "evidence": ["E3"]},
+    }
+    outcome, _ = investigate({**happy_script(), "report": [report(root_cause=cause)]})
+    assert outcome.report.root_cause is not None
+    assert outcome.report.root_cause.category == "maintenance"
+
+
+class TopKArgs(BaseModel):
+    query: str
+    top_k: int
+
+
+class TopKDocs(Tool[TopKArgs]):
+    name: ClassVar[str] = "docs"
+    description: ClassVar[str] = "Docs search."
+    args_model = TopKArgs
+
+    def __init__(self) -> None:
+        self.seen: list[int] = []
+
+    def run(self, args: TopKArgs) -> str:
+        self.seen.append(args.top_k)
+        return "[runbooks/x.md] text"
+
+
+@pytest.mark.parametrize(("profile", "top_k", "note"), [(PHASE4, 4, 300), (COMPACT, 3, 160)])
+def test_the_token_profile_sets_docs_hits_and_note_length(
+    profile: TokenProfile, top_k: int, note: int
+) -> None:
+    script = happy_script()
+    script["decide"] = [decide_action("worker exit", {"E1": "x" * 500}), decide_conclude()]
+    model = ScriptedModel(script)
+    docs = TopKDocs()
+    box = [docs if t.name == "docs" else t for t in tools()]
+    outcome = Investigator(Deps(model=model, tools=box, profile=profile)).start(ALERT, "p")
+    assert docs.seen == [top_k]
+    later = [m for p, m in model.calls if p == "decide"][1][1].content
+    assert "x" * note in later
+    assert "x" * (note + 1) not in later
+    llm = [e for e in outcome.timeline if e["kind"] == "llm"]
+    assert all("input_tokens" in e and "output_tokens" in e for e in llm)

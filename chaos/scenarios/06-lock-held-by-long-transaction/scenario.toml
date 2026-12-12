@@ -1,0 +1,31 @@
+title = "A long transaction holds a row lock"
+description = """
+A one-off backfill script updates the worker-heartbeat row inside a transaction and is left
+idle in that transaction. The worker is alive, but its heartbeat update waits on the lock
+forever, so the heartbeat goes stale. A red herring for "the worker is down".
+"""
+tags = ["database", "locks", "red-herring"]
+
+[alert]
+title = "Worker heartbeat stale"
+details = "No worker heartbeat for over 90 s."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 1
+upload_every_s = 30
+
+[ready]
+sql = "select coalesce(worker_seen_age_s, 0) > 90 from oncall.health_now"
+timeout_s = 300
+
+[answer]
+cause = "A session named backfill-script is idle in an open transaction holding a row lock on the heartbeat row (reelplane.maintenance); the worker is alive but its heartbeat update is blocked waiting on that lock."
+categories = ["database"]
+partial_categories = ["worker"]
+components = ["database"]
+facts = [
+  { name = "lock / open transaction", pattern = "idle in transaction|long[- ]running transaction|open transaction|long transaction|row lock|lock(ed|s)?\\b|waiting on (a )?lock|blocked" },
+  { name = "names the culprit", pattern = "backfill" },
+]
+fixes = ["terminate the backfill-script session (pg_terminate_backend)", "set idle_in_transaction_session_timeout"]

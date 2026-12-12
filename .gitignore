@@ -31,3 +31,6 @@ tmp/
 
 # Reelplane migrations checked out by CI
 .reelplane/
+
+# Chaos lab state: generated keys, the test clip, the API log
+chaos/.state/

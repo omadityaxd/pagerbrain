@@ -349,3 +349,39 @@ def test_request_timeouts_shrink_to_fit_the_deadline() -> None:
     )
 
     assert timeouts == [30.0]
+
+
+def test_reasoning_effort_is_sent_only_when_set() -> None:
+    bodies: list[dict[str, object]] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return openai_reply('{"ok": true}')
+
+    for effort in (None, "low"):
+        OpenAICompatibleModel(
+            provider="groq",
+            base_url="https://api.test/v1",
+            model="m",
+            api_key=KEY,
+            client=client(handle),
+            reasoning_effort=effort,
+        ).complete(MESSAGES, purpose="triage")
+    assert "reasoning_effort" not in bodies[0]
+    assert bodies[1]["reasoning_effort"] == "low"
+
+
+def test_a_long_wait_the_server_asks_for_is_kept_in_the_error() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"retry-after": "3600"}, json={"error": "tpd"})
+
+    model = OpenAICompatibleModel(
+        provider="groq",
+        base_url="https://api.test/v1",
+        model="m",
+        api_key=KEY,
+        client=client(handle),
+        sleep=lambda _: None,
+    )
+    with pytest.raises(LlmError, match="server asked to wait 3600 s"):
+        model.complete(MESSAGES, purpose="triage")

@@ -1,0 +1,31 @@
+title = "Storage down"
+description = """
+The S3-compatible object store stops. Players can't load playlists, uploads can't send their
+parts, and the worker can't read sources or write renditions. The API and database are fine.
+"""
+tags = ["storage", "outage"]
+
+[alert]
+title = "Playback errors rising"
+details = "Player error events are above 20% of plays in the last 5 minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 30
+
+[ready]
+sql = "select count(*) >= 3 from reelplane.playback_events where type = 'error' and created_at > now() - interval '5 minutes'"
+min_wait_s = 30
+timeout_s = 240
+
+[answer]
+cause = "The object storage service is down/unreachable (connection refused), so playlists can't be fetched and uploads/transcodes that touch storage fail."
+categories = ["storage", "dependency"]
+partial_categories = ["network"]
+components = ["storage"]
+facts = [
+  { name = "storage unreachable", pattern = "unreachable|connection refused|refused|down|not responding|unavailable|timed? ?out|cannot (be )?reach|can't reach|ECONNREFUSED" },
+  { name = "playback affected", pattern = "playback|playlist|manifest|HLS|player" },
+]
+fixes = ["restore / restart the storage service", "check the storage provider's status"]

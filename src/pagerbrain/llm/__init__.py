@@ -46,4 +46,5 @@ def build_chat_model(
         base_url=_OPENAI_COMPATIBLE[provider],
         model=model,
         api_key=key.get_secret_value(),
+        reasoning_effort=settings.llm_reasoning_effort,
     )

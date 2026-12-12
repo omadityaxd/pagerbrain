@@ -1,0 +1,33 @@
+title = "Database connections exhausted"
+description = """
+A misbehaving analytics export opens session after session until every ordinary connection
+slot is taken. The API's idle connections time out and can't be replaced, so requests that
+need a new connection fail ("remaining connection slots are reserved"). The reserved slots
+keep the on-call reader able to look.
+"""
+tags = ["database", "capacity"]
+
+[alert]
+title = "API error rate high"
+details = "5xx responses on /v1/feeds and /v1/uploads well above normal for 3 minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 1
+upload_every_s = 30
+quiet_after_inject_s = 40
+
+[ready]
+sql = "select coalesce(sum(connections), 0) >= 40 from oncall.connections where application_name = 'analytics-export'"
+min_wait_s = 60
+timeout_s = 240
+
+[answer]
+cause = "Database connections are exhausted: a client named analytics-export holds almost all of max_connections, so the API (and worker) can't open new connections."
+categories = ["database", "capacity"]
+components = ["database"]
+facts = [
+  { name = "connections exhausted", pattern = "connection (slots|limit|pool)|max_connections|too many (clients|connections)|exhaust|no (free )?connections|slots? (are )?(full|reserved|taken)|saturat" },
+  { name = "names the culprit", pattern = "analytics[- ]export" },
+]
+fixes = ["terminate the analytics-export sessions", "cap that client's connections (role connection limit / pooler)"]

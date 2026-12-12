@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -67,6 +68,8 @@ class Settings(BaseSettings):
     # --- LLMs ---------------------------------------------------------------------------------
     llm_provider: LlmProvider = LlmProvider.GEMINI
     llm_model: str | None = None
+    # low|medium|high for reasoning models (Groq gpt-oss, Gemini); empty: the provider default.
+    llm_reasoning_effort: Literal["low", "medium", "high"] | None = None
     judge_provider: LlmProvider | None = None
     judge_model: str | None = None
     gemini_api_key: SecretStr | None = None

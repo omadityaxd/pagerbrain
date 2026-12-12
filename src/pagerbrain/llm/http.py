@@ -121,10 +121,16 @@ def post_json(
                 raise LlmError(
                     f"{provider} error {response.status_code}: {_error_detail(response)}"
                 )
-            wait = min(parse_wait(response.headers) or 2.0**attempt, MAX_WAIT_S)
+            asked = parse_wait(response.headers)
+            wait = min(asked or 2.0**attempt, MAX_WAIT_S)
             reason = f"HTTP {response.status_code}"
+            if asked:
+                # Unclamped, so a caller can tell a per-minute limit from a daily one.
+                reason += f" (server asked to wait {asked:.0f} s)"
         if waited + wait > MAX_TOTAL_WAIT_S:
-            raise LlmError(f"{provider} still rate-limited or failing after {waited:.0f} s")
+            raise LlmError(
+                f"{provider} still rate-limited or failing after {waited:.0f} s (last: {reason})"
+            )
         if deadline is not None and clock() + wait + MIN_REQUEST_S > deadline:
             raise LlmError(
                 f"{provider}: {reason}, and waiting {wait:.0f} s would pass the time budget"
@@ -147,8 +153,10 @@ class OpenAICompatibleModel:
         api_key: str | None,
         client: httpx.Client | None = None,
         sleep: Sleep = time.sleep,
+        reasoning_effort: str | None = None,
     ) -> None:
         self._provider = provider
+        self._reasoning_effort = reasoning_effort
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._model = model
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
@@ -167,13 +175,16 @@ class OpenAICompatibleModel:
         max_tokens: int = 2000,
         deadline: float | None = None,
     ) -> Completion:
-        body = {
+        body: dict[str, Any] = {
             "model": self._model,
             "messages": [m.model_dump() for m in messages],
             "response_format": {"type": "json_object"},
             "max_completion_tokens": max_tokens,
             "temperature": 0.2,
         }
+        if self._reasoning_effort:
+            # Reasoning models (gpt-oss, Gemini 2.5+): fewer hidden reasoning tokens when lower.
+            body["reasoning_effort"] = self._reasoning_effort
         try:
             data = post_json(
                 self._client,

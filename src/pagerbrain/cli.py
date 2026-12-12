@@ -20,6 +20,7 @@ from pagerbrain.agent.schemas import Alert
 from pagerbrain.agent.store import open_agent_database
 from pagerbrain.config import Settings, load_settings
 from pagerbrain.doctor import Status, format_report, run_all
+from pagerbrain.lab.cli import add_commands, run_eval, run_lab
 from pagerbrain.llm import LlmError, build_chat_model
 from pagerbrain.tools import build_tools
 
@@ -85,6 +86,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     start.add_argument("--id", dest="thread_id", help="investigation id (default: new)")
     again = commands.add_parser("resume", help="resume an interrupted investigation")
     again.add_argument("thread_id")
+    add_commands(commands)
 
     args = parser.parse_args(argv)
     # Retries and rate-limit waits go to stderr, so a slow investigation shows why.
@@ -94,6 +96,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         checks = run_all(settings)
         print(format_report(checks))
         return 1 if any(c.status is Status.FAIL for c in checks) else 0
+    if args.command == "lab":
+        return run_lab(args, settings)
+    if args.command == "eval":
+        return run_eval(args, settings)
     try:
         with investigator(settings) as agent:
             if args.command == "investigate":

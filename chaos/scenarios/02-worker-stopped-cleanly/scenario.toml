@@ -1,0 +1,33 @@
+title = "Worker stopped cleanly (maintenance)"
+description = """
+Someone runs `docker stop` on the worker: SIGTERM, a clean shutdown. The worker logs
+"shutdown requested", finishes or releases its job, and logs "worker stopped" (clean=true).
+Then nothing processes uploads. Same alert as 01-worker-crashed; the right answer is a
+deliberate stop, not a crash, and the fix is to start it again (after checking with whoever
+stopped it).
+"""
+tags = ["worker", "maintenance", "shutdown-vs-crash"]
+
+[alert]
+title = "Worker heartbeat stale"
+details = "No worker heartbeat for over 90 s while uploads are waiting to be processed."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select coalesce(worker_seen_age_s, 0) > 90 and jobs_queued > 0 from oncall.health_now"
+timeout_s = 300
+
+[answer]
+cause = "The worker was deliberately stopped (SIGTERM / docker stop, a clean shutdown it logged as 'shutdown requested' and 'worker stopped' clean=true), not a crash; nothing has processed uploads since."
+categories = ["maintenance"]
+partial_categories = ["worker"]
+components = ["worker"]
+facts = [
+  { name = "clean shutdown seen", pattern = "shutdown requested|clean(ly)? (shut ?down|stop)|shut ?down cleanly|graceful|SIGTERM|clean=true|clean: ?true|deliberate|intentional|on purpose|maintenance" },
+  { name = "jobs piling up", pattern = "queue|queued|backlog|pending|waiting" },
+]
+fixes = ["start the worker again", "check with whoever stopped it whether the stop is still wanted"]

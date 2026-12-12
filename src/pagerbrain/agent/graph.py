@@ -59,8 +59,23 @@ from pagerbrain.llm.structured import ask_json
 from pagerbrain.tools.base import Tool, Toolbox
 from pagerbrain.tools.evidence import Evidence, EvidenceLedger
 
-TOOL_OUTPUT_CHARS = 4000
 RECURSION_LIMIT = 120
+
+
+@dataclass(frozen=True)
+class TokenProfile:
+    """How much of each tool result and note the model sees again (the main token levers)."""
+
+    name: str
+    tool_output_chars: int
+    note_chars: int
+    docs_top_k: int
+
+
+# Phase 4's settings, kept to measure the reduction against.
+PHASE4 = TokenProfile("phase4", tool_output_chars=4000, note_chars=300, docs_top_k=4)
+COMPACT = TokenProfile("compact", tool_output_chars=2000, note_chars=160, docs_top_k=3)
+PROFILES = {p.name: p for p in (PHASE4, COMPACT)}
 
 
 def _merge(left: dict[str, str], right: dict[str, str]) -> dict[str, str]:
@@ -115,7 +130,7 @@ class Deps:
     budget: Budget = field(default_factory=Budget)
     daily: DailyUsage = field(default_factory=MemoryDailyUsage)
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
-    tool_output_chars: int = TOOL_OUTPUT_CHARS
+    profile: TokenProfile = COMPACT
 
 
 # --- One step's bookkeeping -----------------------------------------------------------------
@@ -206,12 +221,18 @@ class Step:
             raise Stop(f"model error: {error}") from None
         self.usage += usage
         self.deps.daily.add(usage.total_tokens)
-        self.log("llm", purpose, tokens=usage.total_tokens)
+        self.log(
+            "llm",
+            purpose,
+            tokens=usage.total_tokens,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+        )
         return result
 
     def call_tool(self, action: Action) -> Evidence:
         ledger = EvidenceLedger(self.all_evidence)
-        box = Toolbox(self.deps.tools, ledger, max_chars=self.deps.tool_output_chars)
+        box = Toolbox(self.deps.tools, ledger, max_chars=self.deps.profile.tool_output_chars)
         evidence = box.call(action.tool, action.args)
         self.tool_calls += 1
         self.evidence.append(evidence)
@@ -286,7 +307,8 @@ class Nodes:
         triage = step.triage
         assert triage is not None  # noqa: S101 - triage runs first
         query = f"{step.alert.title}. {triage.symptom}"[:300]
-        docs = step.call_tool(Action(tool="docs", args={"query": query}, purpose="docs search"))
+        args = {"query": query, "top_k": self.deps.profile.docs_top_k}
+        docs = step.call_tool(Action(tool="docs", args=args, purpose="docs search"))
         health = step.all_evidence[0]
         messages = prompts.hypothesize(step.alert, triage, health, docs, self.deps.clock())
         result = step.ask(messages, Hypotheses, "hypothesize")
@@ -314,7 +336,8 @@ class Nodes:
         )
         decision = step.ask(messages, Decision, "decide")
         known = {e.id for e in step.all_evidence}
-        notes = {k: v[:300] for k, v in decision.notes.items() if k in known}
+        limit = self.deps.profile.note_chars
+        notes = {k: v[:limit] for k, v in decision.notes.items() if k in known}
         step.log("thought", decision.thought)
         updates: dict[str, Any] = {
             "notes": notes,
@@ -378,7 +401,9 @@ class Nodes:
             result=result,
         )
         verdict = step.ask(messages, VerifyVerdict, "verify_judge")
-        notes = {k: v[:300] for k, v in verdict.notes.items() if k == result.id}
+        notes = {
+            k: v[: self.deps.profile.note_chars] for k, v in verdict.notes.items() if k == result.id
+        }
         if verdict.contradicts:
             step.log("thought", f"Contradicted: {verdict.explanation}")
             hint = f"Verification contradicted the leading hypothesis: {verdict.explanation}"

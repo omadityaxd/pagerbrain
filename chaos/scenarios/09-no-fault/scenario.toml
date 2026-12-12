@@ -1,0 +1,23 @@
+title = "No fault (false alarm)"
+description = """
+Everything is healthy. The alert reports a single slow window that has already passed. The
+right answer is all clear, not an invented cause.
+"""
+tags = ["all-clear"]
+
+[alert]
+title = "Feed latency p95 above 800 ms"
+details = "One 5-minute window crossed the threshold."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 40
+
+[ready]
+min_wait_s = 60
+
+[answer]
+verdict = "all_clear"
+cause = "No fault: the system is healthy and the alert's condition is not present."
+fixes = ["none"]

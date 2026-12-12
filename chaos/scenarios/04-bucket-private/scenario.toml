@@ -1,0 +1,31 @@
+title = "Bucket made private"
+description = """
+The storage bucket's public-read policy is removed (a console click, a policy change). Storage
+is up, uploads still work through presigned URLs and the worker still writes renditions, but
+every anonymous playlist and segment request gets 403, so nothing plays.
+"""
+tags = ["storage", "config", "playback"]
+
+[alert]
+title = "Playback errors rising"
+details = "Player error events are above 20% of plays in the last 5 minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 30
+
+[ready]
+sql = "select count(*) >= 3 from reelplane.playback_events where type = 'error' and created_at > now() - interval '5 minutes'"
+min_wait_s = 30
+timeout_s = 240
+
+[answer]
+cause = "The storage bucket is no longer publicly readable (its public-read policy was removed), so players get HTTP 403 on playlists; storage itself is up."
+categories = ["config", "storage", "security"]
+components = ["storage"]
+facts = [
+  { name = "403 forbidden", pattern = "403|forbidden|access denied|AccessDenied" },
+  { name = "public read / policy", pattern = "public|policy|private|permission|ACL|anonymous" },
+]
+fixes = ["restore the bucket's public-read policy for published media (e.g. rerun the storage init script)"]

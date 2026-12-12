@@ -1,0 +1,96 @@
+# The chaos lab: a throwaway Reelplane stack, separate from the dev stack and from production.
+#   uv run pagerbrain lab up       build, start, migrate, seed, start the API on :3100
+#   uv run pagerbrain lab down     stop everything (add --volumes to wipe it)
+#
+# Its own compose project, ports, volumes and roles. Every port is bound to 127.0.0.1.
+# Faults are injected from outside (docker stop/kill, env changes, SQL as lab_admin), never by
+# code inside Reelplane.
+
+name: pagerbrain-lab
+
+services:
+  postgres:
+    image: postgres:18.6-alpine
+    # superuser_reserved_connections keeps lab_admin (the injector) able to connect;
+    # reserved_connections keeps room for oncall_reader, so the agent can still look at a
+    # database whose ordinary slots are all taken.
+    command:
+      - postgres
+      - -c
+      - max_connections=50
+      - -c
+      - superuser_reserved_connections=3
+      - -c
+      - reserved_connections=4
+    environment:
+      POSTGRES_USER: lab_admin
+      POSTGRES_PASSWORD: lab-admin
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:${LAB_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - lab-postgres:/var/lib/postgresql
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-lab.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab_admin -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  storage:
+    image: rustfs/rustfs:1.0.4
+    environment:
+      RUSTFS_ACCESS_KEY: reelplane
+      RUSTFS_SECRET_KEY: reelplane-dev-secret
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+    ports:
+      - "127.0.0.1:${LAB_STORAGE_PORT:-55900}:9000"
+    volumes:
+      - lab-storage:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:9000/health || wget -qO- http://localhost:9000/health",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    build: ${REELPLANE_DIR:-C:/reelkit}/services/worker
+    image: pagerbrain-lab-worker
+    environment:
+      DATABASE_URL: postgres://reelplane:reelplane@postgres:5432/reelplane?sslmode=disable
+      STORAGE_PROVIDER: local
+      STORAGE_ENDPOINT: http://storage:9000
+      STORAGE_REGION: us-east-1
+      STORAGE_BUCKET: reelplane
+      STORAGE_ACCESS_KEY_ID: reelplane
+      # Scenarios change these through `lab worker --env` (a recreate, like a config deploy).
+      STORAGE_SECRET_ACCESS_KEY: ${LAB_WORKER_STORAGE_SECRET:-reelplane-dev-secret}
+      STORAGE_FORCE_PATH_STYLE: "true"
+      FFMPEG_PRESET: ${LAB_WORKER_FFMPEG_PRESET:-veryfast}
+      WORKER_ID: lab-worker-1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    # A stopped or killed worker stays down: that is the fault being investigated.
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1g
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    pids_limit: 512
+    mem_limit: 2g
+    init: true
+    stop_grace_period: 30s
+
+volumes:
+  lab-postgres:
+  lab-storage:

@@ -38,6 +38,8 @@ class Category(StrEnum):
     DATA = "data"
     DEPENDENCY = "dependency"
     SECURITY = "security"
+    # Deliberately stopped, a clean shutdown, a maintenance window: not a fault in the system.
+    MAINTENANCE = "maintenance"
     UNKNOWN = "unknown"
 
 
@@ -162,7 +164,8 @@ class RootCause(_Strict):
 
 
 class Report(_Strict):
-    verdict: Literal["root_cause", "abstain"]
+    # all_clear: the evidence shows the system healthy and the alert's condition absent.
+    verdict: Literal["root_cause", "abstain", "all_clear"]
     summary: Claim
     impact: Claim
     started_at: Claim | None = None

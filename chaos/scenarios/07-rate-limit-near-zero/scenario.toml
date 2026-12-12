@@ -1,0 +1,31 @@
+title = "Rate limits near zero"
+description = """
+A configuration change sets RATE_LIMIT_SCALE (meant for load tests) to 0.02 on the API. Every
+limit shrinks to 2%: an ordinary viewer is throttled after two feed reads a minute.
+"""
+tags = ["api", "config"]
+
+[alert]
+title = "API 429 responses spiking"
+details = "Feed reads and playback events are being rejected with HTTP 429 for ordinary clients."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 1
+upload_every_s = 60
+
+[ready]
+sql = "select coalesce(sum(status_429), 0) >= 5 from oncall.metrics_requests_5m where bucket > now() - interval '10 minutes'"
+min_wait_s = 30
+timeout_s = 300
+
+[answer]
+cause = "The API's rate limits were scaled far down by a configuration change (RATE_LIMIT_SCALE set near zero), so ordinary traffic is rejected with 429; there is no real traffic surge."
+categories = ["config"]
+partial_categories = ["capacity", "code_change"]
+components = ["api"]
+facts = [
+  { name = "429 / rate limiting", pattern = "429|rate[- ]?limit|throttl" },
+  { name = "limits too low, not a surge", pattern = "RATE_LIMIT_SCALE|limit(s)? (is |are |were |was )?(set )?(too )?(low|tight|strict|small|reduced|lowered)|config|misconfigur|scale|normal (traffic|volume|load)|no (traffic )?(surge|spike)" },
+]
+fixes = ["restore RATE_LIMIT_SCALE to 1 (or unset it) and redeploy the API"]

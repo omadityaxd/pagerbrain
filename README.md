@@ -6,8 +6,9 @@ cites its evidence.**
 
 > Work in progress, built in phases. Done so far: Phase 1 (setup and verification), Phase 2
 > (Reelplane observability: structured logs with correlation ids, a Postgres log store, metric
-> views and the read-only `oncall_reader` role), Phase 3 (the six read-only tools) and Phase 4
-> (the investigation graph). The scoreboard, architecture and eval results arrive with later
+> views and the read-only `oncall_reader` role), Phase 3 (the six read-only tools), Phase 4
+> (the investigation graph) and Phase 5 (the chaos lab, the first 10 scenarios, the grader, the
+> baseline and a resumable eval runner). The scoreboard, architecture and eval results arrive with later
 > phases, and only as measured numbers.
 
 ## What it will do
@@ -91,6 +92,8 @@ check both layers separately.
 
 - [docs/SERVICES.md](docs/SERVICES.md): versions, free tiers, the no-card check, and what
   changed from the original brief.
+- [docs/CHAOS_LAB.md](docs/CHAOS_LAB.md): the chaos lab, the scenarios, and how to run (and
+  resume) an eval.
 
 ## License
 

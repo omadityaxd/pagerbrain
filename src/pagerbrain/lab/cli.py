@@ -1,0 +1,102 @@
+"""`pagerbrain lab ...` and `pagerbrain eval ...`: the chaos lab and the eval runner."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from pagerbrain.config import LlmProvider, Settings
+from pagerbrain.evals.report import write_report
+from pagerbrain.evals.runner import EvalRunner, RunSpec
+from pagerbrain.evals.scenarios import load_scenarios
+from pagerbrain.lab.env import LabPaths
+from pagerbrain.lab.faults import Faults
+from pagerbrain.lab.stack import Lab
+from pagerbrain.lab.traffic import Traffic
+
+REPO = Path(__file__).resolve().parents[3]
+RESULTS = REPO / "evals" / "results"
+
+
+def add_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    lab = commands.add_parser("lab", help="the chaos lab: a throwaway local Reelplane")
+    lab_cmds = lab.add_subparsers(dest="lab_command", required=True)
+    up = lab_cmds.add_parser("up", help="build and start the lab, migrate, seed, start the API")
+    up.add_argument("--no-build", action="store_true", help="reuse the built worker image")
+    lab_cmds.add_parser("reset", help="a fresh database and default settings")
+    down = lab_cmds.add_parser("down", help="stop the lab")
+    down.add_argument("--volumes", action="store_true", help="also delete its data")
+    lab_cmds.add_parser("status", help="what is running, and any fault left injected")
+    for name in ("inject", "revert"):
+        cmd = lab_cmds.add_parser(name, help=f"{name} one scenario's fault by hand")
+        cmd.add_argument("scenario")
+
+    ev = commands.add_parser("eval", help="run scenarios against a model and grade them")
+    ev_cmds = ev.add_subparsers(dest="eval_command", required=True)
+    run = ev_cmds.add_parser("run", help="run (or resume) an eval; finished runs are kept")
+    run.add_argument("--provider", type=LlmProvider, required=True)
+    run.add_argument("--model")
+    run.add_argument("--reasoning-effort", choices=["low", "medium", "high"])
+    run.add_argument("--profile", choices=["compact", "phase4"], default="compact")
+    run.add_argument("--judge-provider", type=LlmProvider)
+    run.add_argument("--judge-model")
+    run.add_argument("--scenarios", help="comma-separated names (default: all)")
+    run.add_argument("--repeats", type=int, default=2)
+    run.add_argument("--no-baseline", action="store_true")
+    run.add_argument("--results", type=Path, default=RESULTS)
+    report = ev_cmds.add_parser("report", help="summarise saved results, per model")
+    report.add_argument("--results", type=Path, default=RESULTS)
+    report.add_argument("--out", type=Path, help="also write the Markdown here")
+
+
+def _lab(settings: Settings) -> Lab:
+    return Lab(LabPaths(REPO, settings.reelplane_dir))
+
+
+def run_lab(args: argparse.Namespace, settings: Settings) -> int:
+    lab = _lab(settings)
+    command = args.lab_command
+    if command == "up":
+        lab.up(build=not args.no_build)
+        print("lab up: API http://127.0.0.1:3100, Postgres 127.0.0.1:55432, storage :55900")
+    elif command == "reset":
+        lab.reset()
+        print("lab reset")
+    elif command == "down":
+        lab.down(volumes=args.volumes)
+        print("lab down")
+    elif command == "status":
+        for service in ("postgres", "storage", "worker"):
+            print(f"{service}: {'running' if lab.service_running(service) else 'stopped'}")
+        print(f"api pid: {lab.state.api_pid or '-'}")
+        print(f"fault injected: {lab.state.active_fault or 'none'}")
+    else:
+        scenario = load_scenarios(lab.paths.scenarios, [args.scenario])[0]
+        traffic = Traffic("http://127.0.0.1:3100", lab.state.publishable_key, lab.state.secret_key)
+        scenario.script(command)(Faults(lab, traffic))
+        lab.state.active_fault = scenario.name if command == "inject" else ""
+        lab.save()
+        print(f"{command}ed {scenario.name}")
+    return 0
+
+
+def run_eval(args: argparse.Namespace, settings: Settings) -> int:
+    if args.eval_command == "report":
+        text = write_report(args.results, args.out)
+        print(text)
+        return 0
+    lab = _lab(settings)
+    names = [n.strip() for n in args.scenarios.split(",")] if args.scenarios else None
+    scenarios = load_scenarios(lab.paths.scenarios, names)
+    spec = RunSpec(
+        provider=args.provider,
+        model=args.model,
+        reasoning_effort=args.reasoning_effort,
+        profile=args.profile,
+        judge_provider=args.judge_provider,
+        judge_model=args.judge_model,
+        repeats=args.repeats,
+        baseline=not args.no_baseline,
+    )
+    EvalRunner(lab, settings, spec, args.results, say=lambda s: print(s, flush=True)).run(scenarios)
+    return 0

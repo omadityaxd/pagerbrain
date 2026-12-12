@@ -1,0 +1,402 @@
+"""The eval runner: every scenario, N times, one model; resumable.
+
+Each finished run is written at once to evals/results/<model>/<profile>/<scenario>/run-<n>.json
+and skipped next time, so the runner can be stopped at any point (Ctrl-C, a reboot, a quota)
+and started again with the same command: it reverts a fault left injected by an interrupted
+run, redoes that run from the start, and carries on.
+
+One run: reset the lab, warm it up, inject the fault, keep traffic flowing, wait until the
+symptom is visible, then run the agent and the baseline on the same live incident, revert,
+and grade both. A free tier's daily quota stops a run partway: the runner throws that run
+away, waits until the quota resets, and repeats it, so no reported number comes from a run cut
+short by a quota.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pagerbrain.agent.budget import Budget, MemoryDailyUsage
+from pagerbrain.agent.graph import PROFILES, Deps
+from pagerbrain.agent.run import Investigator, Outcome
+from pagerbrain.agent.schemas import Alert, Report
+from pagerbrain.config import LlmProvider, Settings
+from pagerbrain.evals import baseline as baseline_mod
+from pagerbrain.evals.grader import Grade, combine, grade
+from pagerbrain.evals.judge import judge
+from pagerbrain.evals.prices import estimate_usd
+from pagerbrain.evals.scenarios import Scenario
+from pagerbrain.lab import env as lab_env
+from pagerbrain.lab.faults import Faults
+from pagerbrain.lab.stack import Lab
+from pagerbrain.lab.traffic import Background, Traffic
+from pagerbrain.llm import LlmError, build_chat_model
+from pagerbrain.llm.base import ChatModel
+from pagerbrain.tools import build_tools
+
+log = logging.getLogger("pagerbrain.evals")
+
+RESULT_VERSION = 1
+WARMUP_READY_TIMEOUT_S = 180
+MAX_RUN_ATTEMPTS = 3
+RATE_LIMIT_DEFAULT_WAIT_S = 15 * 60
+RATE_LIMIT_MAX_WAIT_S = 6 * 3600
+_RATE_LIMITED = re.compile(r"rate-limited|error 429|HTTP 429", re.IGNORECASE)
+_ASKED_WAIT = re.compile(r"asked to wait (\d+) s")
+_RETRY_WAIT = re.compile(r"retrying in ([\d.]+) s")
+
+
+class RateLimited(Exception):  # noqa: N818 - a signal to wait, not a failure
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        asked = [int(m) for m in _ASKED_WAIT.findall(message)]
+        self.wait_s = min(max(asked, default=RATE_LIMIT_DEFAULT_WAIT_S) + 30, RATE_LIMIT_MAX_WAIT_S)
+
+
+class SetupFailed(Exception):  # noqa: N818 - names the outcome it records
+    """The lab never showed the symptom: the run measures nothing about the agent."""
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    provider: LlmProvider
+    model: str | None = None
+    reasoning_effort: str | None = None
+    profile: str = "compact"
+    judge_provider: LlmProvider | None = None
+    judge_model: str | None = None
+    repeats: int = 2
+    baseline: bool = True
+    max_seconds: float = 1800.0
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9.-]+", "_", text).strip("_")
+
+
+class WaitCounter(logging.Handler):
+    """Adds up the seconds the LLM client spent waiting on rate limits (it logs each wait)."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.seconds = 0.0
+
+    def emit(self, record: logging.LogRecord) -> None:
+        match = _RETRY_WAIT.search(record.getMessage())
+        if match:
+            self.seconds += float(match.group(1))
+
+
+class EvalRunner:
+    def __init__(
+        self,
+        lab: Lab,
+        settings: Settings,
+        spec: RunSpec,
+        results_root: Path,
+        say: Callable[[str], None] = print,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.lab = lab
+        self.spec = spec
+        self.say = say
+        self.sleep = sleep
+        base = settings.model_copy(update={"llm_reasoning_effort": spec.reasoning_effort})
+        self.settings = lab_env.lab_settings(base, lab.state.reader_password)
+        self.model: ChatModel = build_chat_model(self.settings, spec.provider, spec.model)
+        self.judge_model: ChatModel | None = (
+            build_chat_model(self.settings, spec.judge_provider, spec.judge_model)
+            if spec.judge_provider
+            else None
+        )
+        effort = f"-{spec.reasoning_effort}" if spec.reasoning_effort else ""
+        self.folder = results_root / slug(self.model.name) / f"{spec.profile}{effort}"
+
+    # --- the loop ---------------------------------------------------------------------------
+    def result_path(self, scenario: Scenario, n: int) -> Path:
+        return self.folder / scenario.name / f"run-{n}.json"
+
+    def run(self, scenarios: list[Scenario]) -> None:
+        by_name = {s.name: s for s in scenarios}
+        self._recover(by_name)
+        for scenario in scenarios:
+            for n in range(1, self.spec.repeats + 1):
+                path = self.result_path(scenario, n)
+                if path.exists():
+                    self.say(f"[skip] {scenario.name} run {n}: done already")
+                    continue
+                self._run_until_done(scenario, n, path)
+
+    def _recover(self, by_name: dict[str, Scenario]) -> None:
+        """A fault left injected by an interrupted run: revert it before anything else."""
+        active = self.lab.state.active_fault
+        if not active:
+            return
+        self.say(f"[recover] reverting {active}, left injected by an interrupted run")
+        scenario = by_name.get(active)
+        if scenario is not None:
+            self._revert(scenario, self._faults())
+        self.lab.state.active_fault = ""
+        self.lab.save()
+
+    def _run_until_done(self, scenario: Scenario, n: int, path: Path) -> None:
+        failures = 0
+        while True:
+            try:
+                result = self.run_once(scenario, n)
+            except RateLimited as limited:
+                self.say(
+                    f"[quota] {limited}; waiting {limited.wait_s / 60:.0f} min, then "
+                    f"repeating {scenario.name} run {n}"
+                )
+                self.sleep(limited.wait_s)
+                continue
+            except SetupFailed as failed:
+                result = self._not_graded(scenario, n, "setup_failed", str(failed))
+            except Exception as error:
+                failures += 1
+                self.say(f"[error] {scenario.name} run {n}: {error!r} (attempt {failures})")
+                if failures < MAX_RUN_ATTEMPTS:
+                    self.sleep(30)
+                    continue
+                result = self._not_graded(scenario, n, "error", traceback.format_exc())
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+            self.say(f"[saved] {path}")
+            return
+
+    @staticmethod
+    def _not_graded(scenario: Scenario, n: int, status: str, error: str) -> dict[str, Any]:
+        """A run that measured nothing about the agent: saved, excluded from the scores."""
+        return {
+            "version": RESULT_VERSION,
+            "scenario": scenario.name,
+            "run": n,
+            "status": status,
+            "error": error,
+        }
+
+    # --- one run ----------------------------------------------------------------------------
+    def _faults(self) -> Faults:
+        traffic = Traffic(
+            lab_env.api_url(), self.lab.state.publishable_key, self.lab.state.secret_key
+        )
+        return Faults(self.lab, traffic)
+
+    def _revert(self, scenario: Scenario, faults: Faults) -> None:
+        try:
+            scenario.script("revert")(faults)
+        except Exception:
+            self.say(f"[warn] revert of {scenario.name} failed:\n{traceback.format_exc()}")
+
+    def run_once(self, scenario: Scenario, n: int) -> dict[str, Any]:
+        self.say(f"[run] {scenario.name} run {n} with {self.model.name}")
+        self.lab.reset()
+        faults = self._faults()
+        self._warm_up(scenario, faults)
+        self.lab.state.active_fault = scenario.name
+        self.lab.save()
+        injected_at = datetime.now(UTC)
+        try:
+            scenario.script("inject")(faults)
+            self.sleep(scenario.traffic.quiet_after_inject_s)
+            plan = scenario.traffic
+            with Background(
+                faults.traffic,
+                self.lab.clip_path,
+                browse_every_s=plan.browse_every_s,
+                upload_every_s=plan.upload_every_s,
+                title=plan.upload_title,
+            ):
+                symptom_after = self._wait_for_symptom(scenario, injected_at)
+                agent, base = self._investigate(scenario)
+        finally:
+            self._revert(scenario, faults)
+            self.lab.state.active_fault = ""
+            self.lab.save()
+        return self._result(
+            scenario, n, injected_at, symptom_after, agent, base, faults.traffic.stats.__dict__
+        )
+
+    def _warm_up(self, scenario: Scenario, faults: Faults) -> None:
+        ids = [
+            faults.upload(title=f"warm-up {i + 1}") for i in range(scenario.traffic.warmup_uploads)
+        ]
+        deadline = time.monotonic() + WARMUP_READY_TIMEOUT_S
+        while ids and time.monotonic() < deadline:
+            rows = self.lab.admin(
+                "select count(*) from reelplane.videos where id = any(%s::uuid[]) "
+                "and status in ('ready', 'failed')",
+                (ids,),
+            )
+            if rows[0][0] == len(ids):
+                break
+            self.sleep(2)
+        else:
+            if ids:
+                raise SetupFailed("warm-up uploads were not processed in time")
+        for _ in range(3):
+            faults.traffic.browse()
+
+    def _wait_for_symptom(self, scenario: Scenario, injected_at: datetime) -> float:
+        ready = scenario.ready
+        while True:
+            elapsed = (datetime.now(UTC) - injected_at).total_seconds()
+            if elapsed >= ready.min_wait_s:
+                rows = self.lab.admin(ready.sql)
+                if rows and rows[0][0]:
+                    return round(elapsed, 1)
+            if elapsed > ready.timeout_s:
+                raise SetupFailed(f"symptom not visible after {ready.timeout_s:.0f} s")
+            self.sleep(5)
+
+    def _deps(self) -> Deps:
+        budget = Budget(
+            max_tool_calls=self.settings.agent_max_tool_calls,
+            max_tokens=self.settings.agent_max_tokens,
+            max_seconds=self.spec.max_seconds,
+            daily_tokens=10**12,  # the provider's own quota is what stops an eval
+        )
+        return Deps(
+            model=self.model,
+            tools=build_tools(self.settings),
+            budget=budget,
+            daily=MemoryDailyUsage(),
+            profile=PROFILES[self.spec.profile],
+        )
+
+    def _investigate(self, scenario: Scenario) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        alert = scenario.alert.model_copy(update={"fired_at": datetime.now(UTC)})
+        waits = WaitCounter()
+        llm_log = logging.getLogger("pagerbrain.llm")
+        llm_log.addHandler(waits)
+        try:
+            started = time.monotonic()
+            outcome = Investigator(self._deps()).start(alert, on_step=self._step)
+            seconds = time.monotonic() - started
+            stop = outcome.report.stop_reason or ""
+            if outcome.report.generated_by == "fallback" and _RATE_LIMITED.search(stop):
+                raise RateLimited(stop)
+            agent = self._agent_result(scenario, outcome, seconds, waits.seconds)
+            base = self._baseline(scenario, alert) if self.spec.baseline else None
+        finally:
+            llm_log.removeHandler(waits)
+        return agent, base
+
+    def _step(self, entry: dict[str, Any]) -> None:
+        if entry.get("kind") in {"tool", "llm", "report"}:
+            self.say(
+                f"    {entry.get('node')}: {entry.get('kind')} {entry.get('summary', '')}"[:160]
+            )
+
+    # --- grading ----------------------------------------------------------------------------
+    def _grade(
+        self, scenario: Scenario, report: Report, evidence_ok: dict[str, bool]
+    ) -> dict[str, Any]:
+        deterministic: Grade = grade(report, scenario.answer, evidence_ok)
+        verdict = None
+        judge_usage = None
+        judge_error = None
+        if self.judge_model is not None:
+            try:
+                judgement, usage = judge(self.judge_model, report, scenario.answer)
+                verdict, judge_usage = judgement.model_dump(), usage.__dict__
+            except LlmError as error:
+                judge_error = str(error)
+        final = combine(deterministic.outcome, verdict["outcome"] if verdict else None)
+        return {
+            "outcome": final,
+            "deterministic": deterministic.to_json(),
+            "judge": verdict,
+            "judge_model": self.judge_model.name if self.judge_model else None,
+            "judge_usage": judge_usage,
+            "judge_error": judge_error,
+        }
+
+    def _agent_result(
+        self, scenario: Scenario, outcome: Outcome, seconds: float, waited: float
+    ) -> dict[str, Any]:
+        evidence_ok = {e["id"]: bool(e["ok"]) for e in outcome.evidence}
+        usage = outcome.usage
+        tokens_in, tokens_out = usage["input_tokens"], usage["output_tokens"]
+        return {
+            "grade": self._grade(scenario, outcome.report, evidence_ok),
+            "report": outcome.report.model_dump(mode="json"),
+            "seconds": round(seconds, 1),
+            "rate_limit_wait_s": round(waited, 1),
+            "llm_calls": usage["llm_calls"],
+            "tool_calls": usage["tool_calls"],
+            "input_tokens": tokens_in,
+            "output_tokens": tokens_out,
+            "tokens": tokens_in + tokens_out,
+            "estimated_usd": estimate_usd(self.model.name, tokens_in, tokens_out),
+            "timeline": outcome.timeline,
+            "evidence": [{k: e[k] for k in ("id", "tool", "args", "ok")} for e in outcome.evidence],
+        }
+
+    def _baseline(self, scenario: Scenario, alert: Alert) -> dict[str, Any]:
+        result = baseline_mod.run_baseline(
+            self.model,
+            build_tools(self.settings),
+            alert,
+            now=datetime.now(UTC).isoformat(timespec="seconds"),
+        )
+        if result.error and _RATE_LIMITED.search(result.error):
+            raise RateLimited(result.error)
+        tokens_in, tokens_out = result.usage.input_tokens, result.usage.output_tokens
+        out: dict[str, Any] = {
+            "seconds": round(result.seconds, 1),
+            "input_tokens": tokens_in,
+            "output_tokens": tokens_out,
+            "tokens": tokens_in + tokens_out,
+            "estimated_usd": estimate_usd(self.model.name, tokens_in, tokens_out),
+            "error": result.error,
+        }
+        if result.report is None:
+            out["grade"] = {
+                "outcome": "wrong",
+                "reason": "no valid report",
+                "deterministic": None,
+                "judge": None,
+            }
+            return out
+        out["grade"] = self._grade(
+            scenario, result.report, {result.evidence.id: result.evidence.ok}
+        )
+        out["report"] = result.report.model_dump(mode="json")
+        return out
+
+    def _result(
+        self,
+        scenario: Scenario,
+        n: int,
+        injected_at: datetime,
+        symptom_after: float,
+        agent: dict[str, Any],
+        base: dict[str, Any] | None,
+        traffic: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "version": RESULT_VERSION,
+            "status": "done",
+            "scenario": scenario.name,
+            "run": n,
+            "model": self.model.name,
+            "reasoning_effort": self.spec.reasoning_effort,
+            "profile": self.spec.profile,
+            "injected_at": injected_at.isoformat(),
+            "symptom_visible_after_s": symptom_after,
+            "finished_at": datetime.now(UTC).isoformat(),
+            "agent": agent,
+            "baseline": base,
+            "traffic": {k: v for k, v in traffic.items() if k != "errors"},
+        }
