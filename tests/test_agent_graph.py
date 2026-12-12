@@ -477,3 +477,27 @@ def test_the_token_profile_sets_docs_hits_and_note_length(
     assert "x" * (note + 1) not in later
     llm = [e for e in outcome.timeline if e["kind"] == "llm"]
     assert all("input_tokens" in e and "output_tokens" in e for e in llm)
+
+
+def test_verification_targets_the_best_supported_hypothesis_not_rank_one() -> None:
+    from pagerbrain.agent.prompts import leading
+    from pagerbrain.agent.schemas import Hypothesis
+
+    def h(id_: str, rank: int, status: str) -> Hypothesis:
+        return Hypothesis.model_validate(
+            {
+                "id": id_,
+                "cause": id_,
+                "category": "worker",
+                "component": "worker",
+                "status": status,
+                "rank": rank,
+                "test": "t",
+            }
+        )
+
+    crash, stop, other = h("H1", 1, "ruled_out"), h("H2", 2, "supported"), h("H3", 3, "open")
+    assert leading([crash, stop, other]) is stop
+    assert leading([crash, other]) is other
+    assert leading([crash]) is crash
+    assert leading([]) is None

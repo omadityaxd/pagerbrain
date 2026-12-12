@@ -20,7 +20,7 @@ import re
 import time
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -39,7 +39,7 @@ from pagerbrain.lab import env as lab_env
 from pagerbrain.lab.faults import Faults
 from pagerbrain.lab.stack import Lab
 from pagerbrain.lab.traffic import Background, Traffic
-from pagerbrain.llm import LlmError, build_chat_model
+from pagerbrain.llm import build_chat_model
 from pagerbrain.llm.base import ChatModel
 from pagerbrain.tools import build_tools
 
@@ -224,7 +224,7 @@ class EvalRunner:
             self.lab.state.active_fault = ""
             self.lab.save()
         return self._result(
-            scenario, n, injected_at, symptom_after, agent, base, faults.traffic.stats.__dict__
+            scenario, n, injected_at, symptom_after, agent, base, asdict(faults.traffic.stats)
         )
 
     def _warm_up(self, scenario: Scenario, faults: Faults) -> None:
@@ -309,9 +309,9 @@ class EvalRunner:
         if self.judge_model is not None:
             try:
                 judgement, usage = judge(self.judge_model, report, scenario.answer)
-                verdict, judge_usage = judgement.model_dump(), usage.__dict__
-            except LlmError as error:
-                judge_error = str(error)
+                verdict, judge_usage = judgement.model_dump(), asdict(usage)
+            except Exception as error:
+                judge_error = f"{type(error).__name__}: {error}"
         final = combine(deterministic.outcome, verdict["outcome"] if verdict else None)
         return {
             "outcome": final,

@@ -37,6 +37,8 @@ from an outbox.
 - Storage: S3-compatible (Supabase Storage in production, RustFS locally). Players fetch HLS \
 from it, through a CDN in production.
 - Cron: a daily cleanup (expired uploads, storage garbage, old logs).
+- oncall.maintenance holds bookkeeping timestamps only: 'worker:seen' is the last worker \
+heartbeat and 'cleanup' the last cleanup run. It is not a schedule of maintenance windows.
 - Logs: structured, in oncall.logs (services api, cron, web, worker), with request_id, \
 project_id, video_id and job_id. Metric views: 5-minute windows.
 
@@ -199,6 +201,22 @@ def decide(
     )
 
 
+def leading(hypotheses: Sequence[Hypothesis]) -> Hypothesis | None:
+    """The hypothesis to test: the best-ranked supported one, else the best-ranked open one.
+    Chosen here, not by the model, so verification never tests a cause already ruled out."""
+    ranked = sorted(hypotheses, key=lambda h: h.rank)
+    for status in ("supported", "open"):
+        found = next((h for h in ranked if h.status == status), None)
+        if found:
+            return found
+    return ranked[0] if ranked else None
+
+
+def _leading_line(hypotheses: Sequence[Hypothesis]) -> str:
+    lead = leading(hypotheses)
+    return f"The leading hypothesis is {lead.id}: {lead.cause}\n\n" if lead else ""
+
+
 def verify_plan(
     *,
     hypotheses: Sequence[Hypothesis],
@@ -209,6 +227,7 @@ def verify_plan(
     return _messages(
         f"Hypotheses: {render_hypotheses(hypotheses)}\n\n"
         f"Evidence (your notes):\n{render_notes(evidence, notes)}\n\n"
+        f"{_leading_line(hypotheses)}"
         "Before concluding, try to prove the leading hypothesis WRONG: name the observation "
         "that would contradict it, and one tool call (not already made) that would show it. "
         "If it says a component crashed or died, the contradiction to look for is a clean "
@@ -224,8 +243,10 @@ def verify_verdict(
 ) -> list[Message]:
     return _messages(
         f"Hypotheses: {render_hypotheses(hypotheses)}\n\n"
+        f"{_leading_line(hypotheses)}"
         f"You looked for this contradiction: {contradiction}\n\n{result.render()}\n\n"
-        "Does this evidence contradict the leading hypothesis? Reply as:\n"
+        "Does this evidence contradict the leading hypothesis (only that one: evidence against "
+        "a different hypothesis is not a contradiction)? Reply as:\n"
         f'{{"notes": {{"{result.id}": "what it shows"}}, "contradicts": false, '
         '"explanation": "..."}'
     )

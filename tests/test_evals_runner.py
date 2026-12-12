@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from pagerbrain.agent.run import Outcome
 from pagerbrain.agent.schemas import Alert
 from pagerbrain.config import LlmProvider, Settings
 from pagerbrain.evals.baseline import run_baseline
@@ -198,3 +199,47 @@ def test_the_report_is_per_model_with_spread_and_failures(tmp_path: Path) -> Non
 
 def test_no_results_yet(tmp_path: Path) -> None:
     assert write_report(tmp_path) == "No results yet."
+
+
+def test_grading_records_the_judge_and_its_usage(tmp_path: Path) -> None:
+    scenario = load_scenario(SCENARIOS / "02-worker-stopped-cleanly")
+    runner = StubRunner(tmp_path, [])
+    runner.judge_model = ScriptedModel({"judge": [{"outcome": "partial", "reason": "vague"}]})
+    graded = runner._grade(scenario, report(), {"E1": True})
+    assert graded["deterministic"]["outcome"] == "correct"
+    assert graded["outcome"] == "partial"
+    assert graded["judge_usage"]["calls"] == 1
+    json.dumps(graded)
+
+
+def test_a_failing_judge_does_not_lose_the_run(tmp_path: Path) -> None:
+    scenario = load_scenario(SCENARIOS / "02-worker-stopped-cleanly")
+    runner = StubRunner(tmp_path, [])
+    runner.judge_model = ScriptedModel({"judge": [RuntimeError("judge down")]})
+    graded = runner._grade(scenario, report(), {"E1": True})
+    assert graded["outcome"] == "correct"
+    assert "judge down" in graded["judge_error"]
+
+
+def test_an_agent_result_carries_tokens_cost_and_grade(tmp_path: Path) -> None:
+    scenario = load_scenario(SCENARIOS / "02-worker-stopped-cleanly")
+    runner = StubRunner(tmp_path, [])
+    outcome = Outcome(
+        thread_id="t",
+        report=report(),
+        timeline=[],
+        evidence=[{"id": "E1", "tool": "logs", "args": {}, "ok": True, "content": "x"}],
+        usage={
+            "llm_calls": 3,
+            "tool_calls": 1,
+            "input_tokens": 900,
+            "output_tokens": 100,
+            "seconds": 5,
+        },
+        model="fake/offline",
+    )
+    result = runner._agent_result(scenario, outcome, 12.3, 4.0)
+    assert result["tokens"] == 1000
+    assert result["grade"]["outcome"] == "correct"
+    assert result["evidence"] == [{"id": "E1", "tool": "logs", "args": {}, "ok": True}]
+    json.dumps(result)

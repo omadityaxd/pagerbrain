@@ -1,0 +1,547 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "02-worker-stopped-cleanly",
+  "run": 1,
+  "model": "groq/openai/gpt-oss-120b",
+  "reasoning_effort": null,
+  "profile": "phase4",
+  "injected_at": "2026-12-12T07:29:36.180514+00:00",
+  "symptom_visible_after_s": 91.2,
+  "finished_at": "2026-12-12T07:36:07.590211+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "clean shutdown seen",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as a deliberate maintenance shutdown (clean stop) of the worker, matching the true mechanism and category. The suggested fix to ensure the worker restarts or is coordinated is consistent with the acceptable fixes."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 790,
+        "output_tokens": 58
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "A worker process stopped sending heartbeats at 07:29:36, causing the health metric to report a stale heartbeat (95\u202fs) and leaving four upload jobs queued without processing.",
+        "evidence": [
+          "E1",
+          "E4"
+        ]
+      },
+      "impact": {
+        "text": "No transcoding jobs were running while four uploads remained queued, delaying video availability for users.",
+        "evidence": [
+          "E1",
+          "E2"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-12T07:29:30Z (alert start) \u2013 confirmed by the clean shutdown log at 07:29:36 indicating the worker stopped then.",
+        "evidence": [
+          "E4"
+        ]
+      },
+      "root_cause": {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {
+          "text": "A deliberate maintenance shutdown was requested, the worker logged a clean shutdown at 07:29:36, and stopped heartbeating, leaving jobs unprocessed.",
+          "evidence": [
+            "E4"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Shutdown request logged \u2192 worker stopped \u2192 heartbeat stale \u2192 jobs remained queued",
+          "evidence": [
+            "E4"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health snapshot shows worker_seen_age_s=95, jobs_running=0, jobs_queued=4"
+        },
+        {
+          "id": "E2",
+          "why": "Docs state heartbeats are expected every 20\u202fs; missing heartbeat indicates worker stopped"
+        },
+        {
+          "id": "E3",
+          "why": "No error\u2011level logs (e.g., panic) in the last 15\u202fmin, ruling out a crash"
+        },
+        {
+          "id": "E4",
+          "why": "Info log shows clean shutdown requested at 07:29:36 with reason \"shutdown requested\""
+        },
+        {
+          "id": "E5",
+          "why": "Maintenance table query failed \u2013 no scheduled maintenance record, but shutdown log provides the cause"
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H1 (worker crash) \u2013 no panic or abrupt termination logs found (E3).",
+          "evidence": [
+            "E3"
+          ]
+        },
+        {
+          "text": "H2 (lost DB connection) \u2013 no DB connection error logs in the worker output (E3).",
+          "evidence": [
+            "E3"
+          ]
+        },
+        {
+          "text": "H4 (false positive) \u2013 health metric reflects actual stale heartbeat, not a stale metric (E1).",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Worker heartbeats are emitted every 20\u202fseconds as defined in the documentation (E2).",
+          "evidence": [
+            "E2"
+          ]
+        }
+      ],
+      "confidence": 0.95,
+      "suggested_fix": "Ensure maintenance shutdowns are coordinated with automatic worker restarts or a rolling deployment strategy so that a new worker instance starts immediately after the shutdown request.",
+      "if_fix_fails": "If workers still do not resume, add alerts on missing heartbeats that trigger an automated restart of the worker container.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 251.8,
+    "rate_limit_wait_s": 167.0,
+    "llm_calls": 11,
+    "tool_calls": 6,
+    "input_tokens": 30949,
+    "output_tokens": 7479,
+    "tokens": 38428,
+    "estimated_usd": 0.015523,
+    "timeline": [
+      {
+        "at": "2026-12-12T07:31:11.826372+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-12T07:31:13.207441+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1664,
+        "input_tokens": 1396,
+        "output_tokens": 268
+      },
+      {
+        "at": "2026-12-12T07:31:13.207487+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Worker heartbeat missing for ~95\u202fseconds, causing no jobs to be running while 4 uploads are queued (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-12T07:31:13.215817+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat missing for ~95\u202fseconds, causing no jobs to be running while 4 uploads are queued",
+          "top_k": 4
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/docs/ARCHITECTURE.md#claim-lease-heartbeat-fencing] Architecture and decisions > The job queue and transcoding worker (Phase 4) > Claim, lease, heartbeat, fencing (score 15.2)"
+      },
+      {
+        "at": "2026-12-12T07:31:15.466948+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 3300,
+        "input_tokens": 2481,
+        "output_tokens": 819
+      },
+      {
+        "at": "2026-12-12T07:31:15.467089+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The worker process crashed or was killed, stopping heartbeats; H2 The worker lost its database connection (network issue), so heartbeats weren\u2019t recorded; H3 A deliberate maintenance or clean shutdown of the worker was performed; H4 The alert is a false positive; the health metric is stale or the monitoring query missed a recent heartbeat"
+      },
+      {
+        "at": "2026-12-12T07:31:25.901654+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4679,
+        "input_tokens": 3889,
+        "output_tokens": 790
+      },
+      {
+        "at": "2026-12-12T07:31:25.901713+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "The health snapshot shows the worker heartbeat stale and no jobs running while jobs are queued, matching H1. Need log evidence to see if the worker crashed or shut down cleanly."
+      },
+      {
+        "at": "2026-12-12T07:31:25.986300+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check for crash stacktrace or panic in recent worker logs to confirm or rule out H1",
+        "tool": "logs",
+        "args": {
+          "minutes": 15,
+          "until": null,
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "panic",
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "No log entries match in the last 15 min (min level error). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-12T07:33:26.076966+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 8542,
+        "input_tokens": 7640,
+        "output_tokens": 902
+      },
+      {
+        "at": "2026-12-12T07:33:26.077042+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Health shows stale heartbeat, no error logs, and DB connections are fine, so crash or maintenance are possible but unconfirmed; false\u2011positive is plausible. Need fresh health data to see if heartbeat resumes."
+      },
+      {
+        "at": "2026-12-12T07:33:26.077128+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Skipped a repeat of E1 (health)."
+      },
+      {
+        "at": "2026-12-12T07:34:25.614774+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 8897,
+        "input_tokens": 7702,
+        "output_tokens": 1195
+      },
+      {
+        "at": "2026-12-12T07:34:25.614861+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Missing heartbeat likely due to worker stop; need logs to see if crash or clean shutdown. No error logs yet, so info logs may reveal shutdown message."
+      },
+      {
+        "at": "2026-12-12T07:34:25.688644+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find clean shutdown entry to rule out crash",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-12T07:35:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 50
+        },
+        "evidence_id": "E4",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-12T07:34:44.534189+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3640,
+        "input_tokens": 2739,
+        "output_tokens": 901
+      },
+      {
+        "at": "2026-12-12T07:34:44.534280+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker logs show a clean, intentional shutdown at 07:29:36, matching the heartbeat gap; thus maintenance shutdown is the cause, other hypotheses are ruled out."
+      },
+      {
+        "at": "2026-12-12T07:34:57.300010+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 3360,
+        "input_tokens": 2230,
+        "output_tokens": 1130
+      },
+      {
+        "at": "2026-12-12T07:34:57.300048+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H3: Absence of a maintenance record (no scheduled shutdown) in the maintenance view around the time of the alleged clean shutdown."
+      },
+      {
+        "at": "2026-12-12T07:34:57.430023+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Verify whether any maintenance entry exists that would explain the clean shutdown request; if none is found, it contradicts the deliberate maintenance shutdown hypothesis.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT id, ts, reason FROM oncall.maintenance WHERE ts >= '2026-12-12T07:20:00Z' AND ts <= '2026-12-12T07:40:00Z' ORDER BY ts ASC LIMIT 50;",
+          "max_rows": 50
+        },
+        "evidence_id": "E5",
+        "ok": false,
+        "result": "database error: column \"id\" does not exist"
+      },
+      {
+        "at": "2026-12-12T07:35:07.705776+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 1334,
+        "input_tokens": 1053,
+        "output_tokens": 281
+      },
+      {
+        "at": "2026-12-12T07:35:07.705826+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The error only indicates the query was malformed; it provides no evidence about whether a maintenance shutdown was scheduled, so it does not contradict the leading hypothesis."
+      },
+      {
+        "at": "2026-12-12T07:35:19.181500+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 3012,
+        "input_tokens": 1819,
+        "output_tokens": 1193
+      },
+      {
+        "at": "2026-12-12T07:35:19.181792+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat missing for ~95\u202fseconds, causing no jobs to be running while 4 uploads are queued",
+          "top_k": 4
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 15,
+          "until": null,
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "panic",
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E4",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-12T07:35:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 50
+        },
+        "ok": true
+      },
+      {
+        "id": "E5",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT id, ts, reason FROM oncall.maintenance WHERE ts >= '2026-12-12T07:20:00Z' AND ts <= '2026-12-12T07:40:00Z' ORDER BY ts ASC LIMIT 50;",
+          "max_rows": 50
+        },
+        "ok": false
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 45.9,
+    "input_tokens": 4533,
+    "output_tokens": 1367,
+    "tokens": 5900,
+    "estimated_usd": 0.002466,
+    "error": null,
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "clean shutdown seen",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close"
+        ]
+      },
+      "judge": {
+        "outcome": "partial",
+        "reason": "The report correctly identifies the root cause as a clean worker shutdown (SIGTERM) rather than a crash, but its suggested fix (auto-restart/scaling) is not one of the acceptable fixes (start the worker, or check with the person who stopped it)."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 700,
+        "output_tokens": 65
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "Worker stopped cleanly at 07:29:36 and did not restart, leading to missing heartbeats and unprocessed uploads.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Uploads completed at 07:35:09 remain unprocessed because no worker is running to claim jobs.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-12T07:29:36+00:00 (worker shutdown logged)",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "worker",
+        "component": "worker",
+        "description": {
+          "text": "Clean shutdown of the worker at 07:29:36 with no subsequent restart, causing the heartbeat to become stale and uploads to wait in the queue.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker shutdown \u2192 No heartbeat \u2192 Uploads wait in queue",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "log summary and recent entries showing worker shutdown and absence of further worker logs"
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "Crash ruled out because logs contain explicit clean shutdown messages (\"shutdown requested: no job in progress\" and \"worker stopped\").",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "API service is healthy, processing requests normally during the incident window.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.9,
+      "suggested_fix": "Configure the worker service to auto\u2011restart or adjust scaling policies so that at least one worker remains running when uploads are pending.",
+      "if_fix_fails": "If the worker still does not come up, investigate the orchestration layer (Docker/Kubernetes) for misconfiguration, resource limits, or deployment errors that prevent the worker from starting.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 13,
+    "uploads_completed": 13,
+    "upload_failures": 0,
+    "feed_reads": 79,
+    "feed_failures": 0,
+    "plays": 158,
+    "play_failures": 0
+  }
+}
