@@ -13,7 +13,9 @@ import logging
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -70,10 +72,43 @@ def parse_wait(headers: Mapping[str, str]) -> float | None:
     return None
 
 
-def _error_detail(response: httpx.Response) -> str:
+def _error_body(response: httpx.Response) -> object:
+    """The JSON error body, or None. Gemini's OpenAI endpoint wraps its errors in a list."""
     try:
         body = response.json()
     except ValueError:
+        return None
+    return body[0] if isinstance(body, list) and body else body
+
+
+def _until_gemini_daily_reset(now: datetime) -> float:
+    """Gemini's requests-per-day quotas reset at midnight Pacific time."""
+    local = now.astimezone(ZoneInfo("America/Los_Angeles"))
+    midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), local.tzinfo)
+    return (midnight.astimezone(UTC) - now).total_seconds()
+
+
+def parse_body_wait(body: object, now: datetime) -> float | None:
+    """Seconds to wait from a Gemini 429 body: it sends no rate-limit headers. For a daily
+    quota, the time until the reset (its own retryDelay there can be only seconds)."""
+    error = body.get("error") if isinstance(body, dict) else None
+    details = error.get("details") if isinstance(error, dict) else None
+    wait: float | None = None
+    for detail in details if isinstance(details, list) else []:
+        if not isinstance(detail, dict):
+            continue
+        for violation in detail.get("violations") or []:
+            if "PerDay" in str(violation.get("quotaId", "")):
+                return _until_gemini_daily_reset(now)
+        match = _DURATION.match(str(detail.get("retryDelay", "")))
+        if match and match.group(3):
+            wait = float(match.group(3))
+    return wait
+
+
+def _error_detail(response: httpx.Response) -> str:
+    body = _error_body(response)
+    if body is None:
         return response.text[:300]
     error = body.get("error", body) if isinstance(body, dict) else body
     message = error.get("message", error) if isinstance(error, dict) else error
@@ -121,12 +156,17 @@ def post_json(
                 raise LlmError(
                     f"{provider} error {response.status_code}: {_error_detail(response)}"
                 )
-            asked = parse_wait(response.headers)
+            asked = parse_wait(response.headers) or parse_body_wait(
+                _error_body(response), datetime.now(UTC)
+            )
             wait = min(asked or 2.0**attempt, MAX_WAIT_S)
             reason = f"HTTP {response.status_code}"
             if asked:
                 # Unclamped, so a caller can tell a per-minute limit from a daily one.
                 reason += f" (server asked to wait {asked:.0f} s)"
+            if asked and asked > MAX_TOTAL_WAIT_S:
+                # A daily quota: retrying sooner only spends more of it.
+                raise LlmError(f"{provider} still rate-limited (last: {reason})")
         if waited + wait > MAX_TOTAL_WAIT_S:
             raise LlmError(
                 f"{provider} still rate-limited or failing after {waited:.0f} s (last: {reason})"

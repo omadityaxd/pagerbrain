@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -10,7 +11,13 @@ from pydantic import BaseModel
 from pagerbrain.config import LlmProvider, Settings
 from pagerbrain.llm import build_chat_model
 from pagerbrain.llm.base import Completion, LlmError, Message, Usage
-from pagerbrain.llm.http import AnthropicModel, OpenAICompatibleModel, parse_wait, post_json
+from pagerbrain.llm.http import (
+    AnthropicModel,
+    OpenAICompatibleModel,
+    parse_body_wait,
+    parse_wait,
+    post_json,
+)
 from pagerbrain.llm.offline import OfflineModel
 from pagerbrain.llm.structured import ask_json, extract_json
 
@@ -385,3 +392,55 @@ def test_a_long_wait_the_server_asks_for_is_kept_in_the_error() -> None:
     )
     with pytest.raises(LlmError, match="server asked to wait 3600 s"):
         model.complete(MESSAGES, purpose="triage")
+
+
+def gemini_429(quota_id: str, delay: str) -> list[dict[str, object]]:
+    """The shape Gemini's OpenAI-compatible endpoint really answers with (2026-12-14)."""
+    return [
+        {
+            "error": {
+                "code": 429,
+                "message": "You exceeded your current quota",
+                "details": [
+                    {"@type": "type.googleapis.com/google.rpc.Help", "links": []},
+                    {"violations": [{"quotaId": quota_id, "quotaValue": "15"}]},
+                    {"retryDelay": delay},
+                ],
+            }
+        }
+    ]
+
+
+def test_gemini_waits_come_from_the_body() -> None:
+    now = datetime(2026, 12, 14, 7, 0, tzinfo=UTC)  # 23:00 the day before, Pacific
+    minute = gemini_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "57s")[0]
+    day = gemini_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "12s")[0]
+    assert parse_body_wait(minute, now) == 57.0
+    assert parse_body_wait(day, now) == 3600.0
+    for other in (None, {}, {"error": "tpd"}, {"error": {"details": ["x"]}}):
+        assert parse_body_wait(other, now) is None
+
+
+def test_a_gemini_minute_limit_is_waited_out_and_a_daily_one_fails_at_once() -> None:
+    waits: list[float] = []
+    minute = gemini_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "57s")
+    replies = [httpx.Response(429, json=minute), openai_reply("{}")]
+    post_json(
+        client(lambda _r: replies.pop(0)),
+        "https://api.test",
+        {},
+        {},
+        provider="gemini",
+        sleep=waits.append,
+    )
+    assert waits == [57.25]
+
+    calls: list[httpx.Request] = []
+
+    def spent(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(429, headers={"retry-after": "3600"}, json=[{"error": {}}])
+
+    with pytest.raises(LlmError, match=r"rate-limited.*asked to wait 3600 s"):
+        post_json(client(spent), "https://api.test", {}, {}, provider="gemini", sleep=waits.append)
+    assert len(calls) == 1

@@ -26,6 +26,9 @@ Thumbs.db
 *.log
 tmp/
 
+# Eval runs cut short from outside (a suspended laptop, a quota): never scored
+evals/interrupted/
+
 # Personal Claude Code settings
 .claude/settings.local.json
 

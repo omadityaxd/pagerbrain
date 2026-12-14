@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import subprocess
@@ -11,12 +12,23 @@ import pytest
 from pagerbrain.agent.run import Outcome
 from pagerbrain.agent.schemas import Alert
 from pagerbrain.config import LlmProvider, Settings
+from pagerbrain.evals.awake import SuspendWatch
 from pagerbrain.evals.baseline import run_baseline
 from pagerbrain.evals.judge import judge, judge_messages
 from pagerbrain.evals.prices import estimate_usd
 from pagerbrain.evals.report import write_report
-from pagerbrain.evals.runner import EvalRunner, RateLimited, RunSpec, SetupFailed, WaitCounter
+from pagerbrain.evals.runner import (
+    EvalRunner,
+    Interrupted,
+    RateLimited,
+    RunSpec,
+    SetupFailed,
+    WaitCounter,
+    check_not_cut_short,
+    run_agents,
+)
 from pagerbrain.evals.scenarios import AnswerKey, load_scenario
+from pagerbrain.lab.cli import parse_agent
 from pagerbrain.lab.env import LabPaths
 from pagerbrain.lab.stack import Lab
 from tests.agent_fakes import ScriptedModel, tools
@@ -28,7 +40,7 @@ KEY = AnswerKey(cause="worker stopped", categories=["maintenance"], components=[
 def test_rate_limited_waits_for_what_the_server_asked() -> None:
     assert RateLimited("groq: HTTP 429 (server asked to wait 3600 s)").wait_s == 3630
     assert RateLimited("still rate-limited").wait_s == 15 * 60 + 30
-    assert RateLimited("asked to wait 999999 s").wait_s == 6 * 3600
+    assert RateLimited("asked to wait 999999 s").wait_s == 25 * 3600
 
 
 def test_wait_counter_adds_up_logged_waits() -> None:
@@ -85,8 +97,10 @@ class NoDocker:
 class StubRunner(EvalRunner):
     """run_once replaced by a script of results or exceptions."""
 
-    def __init__(self, tmp_path: Path, outcomes: list[Any]) -> None:
-        lab = Lab(LabPaths(tmp_path, tmp_path), run=NoDocker())
+    def __init__(
+        self, tmp_path: Path, outcomes: list[Any], lab: Lab | None = None, results: str = "results"
+    ) -> None:
+        lab = lab or Lab(LabPaths(tmp_path, tmp_path), run=NoDocker())
         settings = Settings(_env_file=None, llm_provider=LlmProvider.FAKE)
         self.slept: list[float] = []
         self.lines: list[str] = []
@@ -94,7 +108,7 @@ class StubRunner(EvalRunner):
             lab,
             settings,
             RunSpec(provider=LlmProvider.FAKE, repeats=2),
-            tmp_path / "results",
+            tmp_path / results,
             say=self.lines.append,
             sleep=self.slept.append,
         )
@@ -128,7 +142,7 @@ def test_a_quota_stop_waits_and_repeats_the_same_run(tmp_path: Path) -> None:
     )
     runner.run([scenario])
     assert runner.ran[:2] == [("09-no-fault", 1), ("09-no-fault", 1)]
-    assert runner.slept == [90]
+    assert runner.slept == [pytest.approx(90, abs=5)]
 
 
 def test_errors_are_retried_then_saved_as_not_graded(tmp_path: Path) -> None:
@@ -148,6 +162,95 @@ def test_a_fault_left_injected_is_reverted_first(tmp_path: Path) -> None:
     runner.run([scenario])
     assert runner.lab.state.active_fault == ""
     assert any("[recover]" in line for line in runner.lines)
+
+
+def test_a_run_cut_short_from_outside_is_never_scored() -> None:
+    for reason in (
+        "model error: gemini error 503: overloaded",
+        "model error: groq unreachable: ConnectError",
+        "model error: groq: HTTP 429, and waiting 30 s would pass the time budget",
+    ):
+        with pytest.raises(RateLimited):
+            check_not_cut_short(reason)
+    for reason in (
+        "model error: groq: out of time (the investigation's time budget)",
+        "time budget used up (1800 s)",
+    ):
+        with pytest.raises(Interrupted):
+            check_not_cut_short(reason)
+    # The agent's own failures still count against it.
+    check_not_cut_short("model error: decide: invalid reply after a repair")
+    check_not_cut_short("tools kept failing (3 in a row)")
+    check_not_cut_short("token budget used up (90001 of 90000)")
+
+
+def test_a_second_model_uses_the_lab_while_the_first_waits(tmp_path: Path) -> None:
+    scenario = load_scenario(SCENARIOS / "09-no-fault")
+    now = [1000.0]
+    order: list[str] = []
+    quota = RateLimited("HTTP 429 (server asked to wait 70 s)")  # waits 100 s
+    first = StubRunner(tmp_path, [quota, {"x": 1}, {"x": 2}], results="a")
+    second = StubRunner(tmp_path, [{"x": 3}, {"x": 4}], lab=first.lab, results="b")
+    for name, runner in (("first", first), ("second", second)):
+        original = runner.run_once
+
+        def timed(s: Any, n: int, name: str = name, original: Any = original) -> dict[str, Any]:
+            order.append(f"{name}-{n}")
+            now[0] += 60
+            return original(s, n)  # type: ignore[no-any-return]
+
+        runner.run_once = timed  # type: ignore[method-assign, assignment]
+    run_agents([first, second], [scenario], clock=lambda: now[0])
+    # Out of quota at 1060 until 1160: the second model fills the gap.
+    assert order == ["first-1", "second-1", "second-2", "first-1", "first-2"]
+
+
+def test_a_run_the_machine_slept_through_is_repeated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = load_scenario(SCENARIOS / "09-no-fault")
+    naps = [1700.0, 1700.0, 1700.0, 1700.0, 0.0, 0.0]
+    monkeypatch.setattr(SuspendWatch, "suspended_s", property(lambda _self: naps.pop(0)))
+    # Whatever the run itself said (even an error) is ignored when the machine slept.
+    runner = StubRunner(
+        tmp_path, [{"x": 0}, RuntimeError("frozen"), SetupFailed("late"), {}, {"x": 1}, {"x": 2}]
+    )
+    runner.run([scenario])
+    saved = json.loads(runner.result_path(scenario, 1).read_text(encoding="utf-8"))
+    assert saved["x"] == 1
+    assert sum("[slept]" in line for line in runner.lines) == 4
+
+
+def test_a_long_gap_between_ticks_is_a_suspension() -> None:
+    now = [0.0]
+    watch = SuspendWatch(clock=lambda: now[0])
+    for now[0] in (5.0, 10.0, 25.0):
+        watch.tick()
+    assert watch.suspended_s == 0.0
+    now[0] += 1700
+    assert watch.suspended_s == 1700.0
+
+
+def test_runners_must_share_the_lab(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="share one lab"):
+        run_agents([StubRunner(tmp_path, []), StubRunner(tmp_path, [])], [])
+
+
+def test_a_model_never_judges_itself(tmp_path: Path) -> None:
+    lab = Lab(LabPaths(tmp_path, tmp_path), run=NoDocker())
+    fake = LlmProvider.FAKE
+    with pytest.raises(ValueError, match="cannot judge its own"):
+        EvalRunner(
+            lab, Settings(_env_file=None), RunSpec(provider=fake, judge_provider=fake), tmp_path
+        )
+
+
+def test_agents_are_named_on_the_command_line() -> None:
+    assert parse_agent("groq/openai/gpt-oss-120b@low") == ("groq", "openai/gpt-oss-120b", "low")
+    assert parse_agent("ollama/qwen3:8b") == ("ollama", "qwen3:8b", None)
+    for bad in ("groq", "nobody/x", "groq/m@max"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            parse_agent(bad)
 
 
 # --- the summary ----------------------------------------------------------------------------

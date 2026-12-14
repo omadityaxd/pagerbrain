@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pagerbrain.config import LlmProvider, Settings
 from pagerbrain.evals.report import write_report
-from pagerbrain.evals.runner import EvalRunner, RunSpec
+from pagerbrain.evals.runner import EvalRunner, RunSpec, run_agents
 from pagerbrain.evals.scenarios import load_scenarios
 from pagerbrain.lab.env import LabPaths
 from pagerbrain.lab.faults import Faults
@@ -34,7 +34,15 @@ def add_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
     ev = commands.add_parser("eval", help="run scenarios against a model and grade them")
     ev_cmds = ev.add_subparsers(dest="eval_command", required=True)
     run = ev_cmds.add_parser("run", help="run (or resume) an eval; finished runs are kept")
-    run.add_argument("--provider", type=LlmProvider, required=True)
+    which = run.add_mutually_exclusive_group(required=True)
+    which.add_argument("--provider", type=LlmProvider)
+    which.add_argument(
+        "--agent",
+        type=parse_agent,
+        action="append",
+        metavar="PROVIDER/MODEL[@EFFORT]",
+        help="repeat it to have several models take turns on the lab, the first with priority",
+    )
     run.add_argument("--model")
     run.add_argument("--reasoning-effort", choices=["low", "medium", "high"])
     run.add_argument("--profile", choices=["compact", "phase4"], default="compact")
@@ -47,6 +55,18 @@ def add_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
     report = ev_cmds.add_parser("report", help="summarise saved results, per model")
     report.add_argument("--results", type=Path, default=RESULTS)
     report.add_argument("--out", type=Path, help="also write the Markdown here")
+
+
+def parse_agent(text: str) -> tuple[LlmProvider, str, str | None]:
+    """`groq/openai/gpt-oss-120b@low` -> (groq, openai/gpt-oss-120b, low)."""
+    name, _, effort = text.partition("@")
+    provider, _, model = name.partition("/")
+    if not model or effort not in {"", "low", "medium", "high"}:
+        raise argparse.ArgumentTypeError(f"{text!r} is not PROVIDER/MODEL[@low|medium|high]")
+    try:
+        return LlmProvider(provider), model, effort or None
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"unknown provider {provider!r}") from None
 
 
 def _lab(settings: Settings) -> Lab:
@@ -88,15 +108,25 @@ def run_eval(args: argparse.Namespace, settings: Settings) -> int:
     lab = _lab(settings)
     names = [n.strip() for n in args.scenarios.split(",")] if args.scenarios else None
     scenarios = load_scenarios(lab.paths.scenarios, names)
-    spec = RunSpec(
-        provider=args.provider,
-        model=args.model,
-        reasoning_effort=args.reasoning_effort,
-        profile=args.profile,
-        judge_provider=args.judge_provider,
-        judge_model=args.judge_model,
-        repeats=args.repeats,
-        baseline=not args.no_baseline,
-    )
-    EvalRunner(lab, settings, spec, args.results, say=lambda s: print(s, flush=True)).run(scenarios)
+    agents = args.agent or [(args.provider, args.model, args.reasoning_effort)]
+    runners = [
+        EvalRunner(
+            lab,
+            settings,
+            RunSpec(
+                provider=provider,
+                model=model,
+                reasoning_effort=effort,
+                profile=args.profile,
+                judge_provider=args.judge_provider,
+                judge_model=args.judge_model,
+                repeats=args.repeats,
+                baseline=not args.no_baseline,
+            ),
+            args.results,
+            say=lambda s: print(s, flush=True),
+        )
+        for provider, model, effort in agents
+    ]
+    run_agents(runners, scenarios)
     return 0

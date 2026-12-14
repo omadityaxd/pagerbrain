@@ -6,6 +6,8 @@ cost on a paid plan. Prices change: these were read on 2026-12-11 from third-par
 - https://pricingsaas.com/news/article/groq-raised-gpt-oss-120b-and-20b-token-prices
   (gpt-oss-120b: $0.33 in / $0.71 out from 2026-12-01; was $0.15 / $0.60)
 - https://www.morphllm.com/groq-pricing (gpt-oss-20b: $0.075 / $0.30, Oct 2026)
+- https://ai.google.dev/gemini-api/docs/pricing (gemini-3.5-flash-lite: $0.30 / $2.50, as quoted
+  by two third-party trackers on 2026-12-14)
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 PRICES: dict[str, tuple[float, float]] = {
     "groq/openai/gpt-oss-120b": (0.33, 0.71),
     "groq/openai/gpt-oss-20b": (0.075, 0.30),
+    "gemini/gemini-3.5-flash-lite": (0.30, 2.50),
 }
 
 

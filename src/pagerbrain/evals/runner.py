@@ -1,4 +1,4 @@
-"""The eval runner: every scenario, N times, one model; resumable.
+"""The eval runner: every scenario, N times, for one or more models; resumable.
 
 Each finished run is written at once to evals/results/<model>/<profile>/<scenario>/run-<n>.json
 and skipped next time, so the runner can be stopped at any point (Ctrl-C, a reboot, a quota)
@@ -8,8 +8,11 @@ run, redoes that run from the start, and carries on.
 One run: reset the lab, warm it up, inject the fault, keep traffic flowing, wait until the
 symptom is visible, then run the agent and the baseline on the same live incident, revert,
 and grade both. A free tier's daily quota stops a run partway: the runner throws that run
-away, waits until the quota resets, and repeats it, so no reported number comes from a run cut
-short by a quota.
+away, waits until the quota resets, and repeats it. A run cut short by a suspended laptop or a
+provider outage is thrown away too, so no reported number comes from an interrupted run.
+
+Several models share the one lab by taking turns (`run_agents`): the first has priority, and
+the next one works while it waits for its quota.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import logging
 import re
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,6 +34,7 @@ from pagerbrain.agent.run import Investigator, Outcome
 from pagerbrain.agent.schemas import Alert, Report
 from pagerbrain.config import LlmProvider, Settings
 from pagerbrain.evals import baseline as baseline_mod
+from pagerbrain.evals.awake import SuspendWatch, keep_awake
 from pagerbrain.evals.grader import Grade, combine, grade
 from pagerbrain.evals.judge import judge
 from pagerbrain.evals.prices import estimate_usd
@@ -49,8 +53,12 @@ RESULT_VERSION = 1
 WARMUP_READY_TIMEOUT_S = 180
 MAX_RUN_ATTEMPTS = 3
 RATE_LIMIT_DEFAULT_WAIT_S = 15 * 60
-RATE_LIMIT_MAX_WAIT_S = 6 * 3600
-_RATE_LIMITED = re.compile(r"rate-limited|error 429|HTTP 429", re.IGNORECASE)
+RATE_LIMIT_MAX_WAIT_S = 25 * 3600  # a daily quota, plus the hour a clock change can add
+ERROR_WAIT_S = 30
+_RATE_LIMITED = re.compile(
+    r"rate-limited|error 429|HTTP 429|error 5\d\d|unreachable", re.IGNORECASE
+)
+_OUT_OF_TIME = re.compile(r"out of time|time budget", re.IGNORECASE)
 _ASKED_WAIT = re.compile(r"asked to wait (\d+) s")
 _RETRY_WAIT = re.compile(r"retrying in ([\d.]+) s")
 
@@ -60,6 +68,23 @@ class RateLimited(Exception):  # noqa: N818 - a signal to wait, not a failure
         super().__init__(message)
         asked = [int(m) for m in _ASKED_WAIT.findall(message)]
         self.wait_s = min(max(asked, default=RATE_LIMIT_DEFAULT_WAIT_S) + 30, RATE_LIMIT_MAX_WAIT_S)
+
+
+class Interrupted(Exception):  # noqa: N818 - a signal to repeat the run
+    """The run hit the time budget. At 30 minutes against the usual 2 to 5, that means a
+    suspended machine or waits on the provider, not the agent's own work."""
+
+
+class Suspended(Exception):  # noqa: N818 - a signal to repeat the run
+    """The machine slept during the run. Repeated as often as it takes."""
+
+
+def check_not_cut_short(reason: str) -> None:
+    """Raise if a model call ended for a reason that says nothing about the agent."""
+    if _RATE_LIMITED.search(reason):
+        raise RateLimited(reason)
+    if _OUT_OF_TIME.search(reason):
+        raise Interrupted(reason)
 
 
 class SetupFailed(Exception):  # noqa: N818 - names the outcome it records
@@ -119,6 +144,9 @@ class EvalRunner:
             else None
         )
         effort = f"-{spec.reasoning_effort}" if spec.reasoning_effort else ""
+        if self.judge_model is not None and self.judge_model.name == self.model.name:
+            raise ValueError(f"{self.model.name} cannot judge its own reports: pick another judge")
+        self._failures: dict[Path, int] = {}
         self.folder = results_root / slug(self.model.name) / f"{spec.profile}{effort}"
 
     # --- the loop ---------------------------------------------------------------------------
@@ -126,21 +154,17 @@ class EvalRunner:
         return self.folder / scenario.name / f"run-{n}.json"
 
     def run(self, scenarios: list[Scenario]) -> None:
-        with self.lab.exclusive():
-            self._run_all(scenarios)
+        run_agents([self], scenarios)
 
-    def _run_all(self, scenarios: list[Scenario]) -> None:
-        by_name = {s.name: s for s in scenarios}
-        self._recover(by_name)
+    def next_run(self, scenarios: list[Scenario]) -> tuple[Scenario, int] | None:
+        """The first run without a saved result, or None when all are done."""
         for scenario in scenarios:
             for n in range(1, self.spec.repeats + 1):
-                path = self.result_path(scenario, n)
-                if path.exists():
-                    self.say(f"[skip] {scenario.name} run {n}: done already")
-                    continue
-                self._run_until_done(scenario, n, path)
+                if not self.result_path(scenario, n).exists():
+                    return scenario, n
+        return None
 
-    def _recover(self, by_name: dict[str, Scenario]) -> None:
+    def recover(self, by_name: dict[str, Scenario]) -> None:
         """A fault left injected by an interrupted run: revert it before anything else."""
         active = self.lab.state.active_fault
         if not active:
@@ -152,31 +176,38 @@ class EvalRunner:
         self.lab.state.active_fault = ""
         self.lab.save()
 
-    def _run_until_done(self, scenario: Scenario, n: int, path: Path) -> None:
-        failures = 0
-        while True:
-            try:
-                result = self.run_once(scenario, n)
-            except RateLimited as limited:
-                self.say(
-                    f"[quota] {limited}; waiting {limited.wait_s / 60:.0f} min, then "
-                    f"repeating {scenario.name} run {n}"
-                )
-                self.sleep(limited.wait_s)
-                continue
-            except SetupFailed as failed:
-                result = self._not_graded(scenario, n, "setup_failed", str(failed))
-            except Exception as error:
-                failures += 1
-                self.say(f"[error] {scenario.name} run {n}: {error!r} (attempt {failures})")
-                if failures < MAX_RUN_ATTEMPTS:
-                    self.sleep(30)
-                    continue
-                result = self._not_graded(scenario, n, "error", traceback.format_exc())
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
-            self.say(f"[saved] {path}")
-            return
+    def attempt(self, scenario: Scenario, n: int) -> float:
+        """One try at a run. Returns 0 when its result is saved, or the seconds to wait before
+        trying it again."""
+        path = self.result_path(scenario, n)
+        try:
+            with SuspendWatch() as watch:
+                try:
+                    result = self.run_once(scenario, n)
+                finally:
+                    if slept := watch.suspended_s:
+                        raise Suspended(f"the machine slept for {slept / 60:.0f} min")
+        except RateLimited as limited:
+            self.say(
+                f"[quota] {limited}; {self.model.name} waits {limited.wait_s / 60:.0f} min, "
+                f"then repeats {scenario.name} run {n}"
+            )
+            return float(limited.wait_s)
+        except Suspended as slept_error:
+            self.say(f"[slept] {slept_error}; repeating {scenario.name} run {n}")
+            return ERROR_WAIT_S
+        except SetupFailed as failed:
+            result = self._not_graded(scenario, n, "setup_failed", str(failed))
+        except Exception as error:
+            failures = self._failures[path] = self._failures.get(path, 0) + 1
+            self.say(f"[error] {scenario.name} run {n}: {error!r} (attempt {failures})")
+            if failures < MAX_RUN_ATTEMPTS:
+                return ERROR_WAIT_S
+            result = self._not_graded(scenario, n, "error", traceback.format_exc())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+        self.say(f"[saved] {path}")
+        return 0.0
 
     @staticmethod
     def _not_graded(scenario: Scenario, n: int, status: str, error: str) -> dict[str, Any]:
@@ -288,8 +319,8 @@ class EvalRunner:
             outcome = Investigator(self._deps()).start(alert, on_step=self._step)
             seconds = time.monotonic() - started
             stop = outcome.report.stop_reason or ""
-            if outcome.report.generated_by == "fallback" and _RATE_LIMITED.search(stop):
-                raise RateLimited(stop)
+            if outcome.report.generated_by == "fallback":
+                check_not_cut_short(stop)
             agent = self._agent_result(scenario, outcome, seconds, waits.seconds)
             base = self._baseline(scenario, alert) if self.spec.baseline else None
         finally:
@@ -354,8 +385,8 @@ class EvalRunner:
             alert,
             now=datetime.now(UTC).isoformat(timespec="seconds"),
         )
-        if result.error and _RATE_LIMITED.search(result.error):
-            raise RateLimited(result.error)
+        if result.error:
+            check_not_cut_short(result.error)
         tokens_in, tokens_out = result.usage.input_tokens, result.usage.output_tokens
         out: dict[str, Any] = {
             "seconds": round(result.seconds, 1),
@@ -404,3 +435,31 @@ class EvalRunner:
             "baseline": base,
             "traffic": {k: v for k, v in traffic.items() if k != "errors"},
         }
+
+
+def run_agents(
+    runners: Sequence[EvalRunner],
+    scenarios: list[Scenario],
+    clock: Callable[[], float] = time.time,
+) -> None:
+    """Every runner's missing runs, one at a time on the lab they share. Earlier runners go
+    first; a later one gets the lab only while those before it wait (or are finished)."""
+    lead = runners[0]
+    if any(r.lab is not lead.lab for r in runners):
+        raise ValueError("runners taking turns must share one lab")
+    ready_at = {id(r): 0.0 for r in runners}
+    with lead.lab.exclusive(), keep_awake():
+        lead.recover({s.name: s for s in scenarios})
+        while True:
+            pending = [(r, todo) for r in runners if (todo := r.next_run(scenarios))]
+            if not pending:
+                return
+            now = clock()
+            runner, (scenario, n) = next(
+                ((r, todo) for r, todo in pending if ready_at[id(r)] <= now),
+                min(pending, key=lambda item: ready_at[id(item[0])]),
+            )
+            if (wait := ready_at[id(runner)] - now) > 0:
+                runner.sleep(wait)
+            again_in = runner.attempt(scenario, n)
+            ready_at[id(runner)] = clock() + again_in  # counted from the end of the attempt

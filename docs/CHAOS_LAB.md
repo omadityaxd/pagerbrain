@@ -80,6 +80,16 @@ uv run pagerbrain eval run --provider groq --model openai/gpt-oss-120b \
 uv run pagerbrain eval report --out evals/summary.md
 ```
 
+To run several models, name each with `--agent` (provider/model, then an optional reasoning
+effort). They share the one lab by taking turns: the first has priority, and the next one works
+while it waits for its quota. The judge must be a different model from every agent.
+
+```
+uv run pagerbrain eval run --agent gemini/gemini-3.5-flash-lite@low \
+    --agent groq/openai/gpt-oss-120b@low \
+    --judge-provider groq --judge-model qwen/qwen3.8-27b --repeats 2
+```
+
 For each scenario and repeat, the runner:
 
 1. resets the lab;
@@ -97,8 +107,9 @@ The runner is resumable. Run the same command again after any interruption:
 - a fault left injected is reverted first;
 - the interrupted run is redone from the start;
 - when the provider's quota runs out, the runner discards that run, waits for the time the
-  provider asks for (or 15 minutes), and repeats it. A number in the results never comes from
-  a run cut short by a quota.
+  provider asks for (or 15 minutes), and repeats it;
+- a run that hit the time budget, met a provider outage or slept through a laptop suspension is
+  repeated too. A number in the results never comes from a run cut short from outside.
 
 A run where the lab never showed the symptom is saved as `setup_failed`, and one that failed
 three times as `error`. Both are excluded from scores; delete the file to retry.
@@ -106,5 +117,9 @@ three times as `error`. Both are excluded from scores; delete the file to retry.
 Results are reported per model and never mixed. Local Ollama is fine for developing scenarios
 but is not used for headline numbers.
 
-The machine must stay awake: a suspended laptop pauses the lab mid-run. The runner survives
-that (the run is retried), but it costs time.
+The machine must stay awake. The runner asks Windows not to idle into sleep while it works, but
+it can't stop a closed lid, and on battery Windows may ignore the request: keep the laptop
+plugged in with the lid open. A run the machine slept through is detected and repeated.
+
+`evals/interrupted/` (gitignored) is for runs set aside because something outside the agent cut them
+short. They are never scored.

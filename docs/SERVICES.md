@@ -82,6 +82,11 @@ point at systems other than Reelplane later. The Python package and CLI are `pag
    the token-per-minute limit, not the daily one, sets the pace: a few minutes per
    investigation. Prompts are kept small for this reason (older evidence appears as one-line
    notes).
+9. **Gemini free tier, measured (2026-12-14):** `gemini-2.5-flash-lite` answers 404, "no longer
+   available to new users"; Google names `gemini-3.5-flash-lite` as its replacement. That one
+   serves this account at **15 requests a minute** on the free tier. The daily limit is not
+   published; the first daily 429 will show it. Gemini sends no rate-limit headers: the wait is
+   in the 429's body.
 
 ## Reelplane local stack (verified)
 
