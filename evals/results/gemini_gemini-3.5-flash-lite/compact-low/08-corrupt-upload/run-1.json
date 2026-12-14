@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "08-corrupt-upload",
+  "run": 1,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:35:07.500202+00:00",
+  "symptom_visible_after_s": 6.2,
+  "finished_at": "2026-12-14T08:35:54.466707+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "bad input"
+        ],
+        "facts_missing": [
+          "rest is healthy"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "missing facts: rest is healthy"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause (invalid/corrupt video files that FFmpeg cannot read, worker correctly rejects them) with the right category (data) and component (worker). The suggested fix (client-side validation) is a reasonable preventive measure, though the key's minimal acceptable fix is simply to inform the uploader; this is a minor deviation that doesn't change the correctness of the diagnosis."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 718,
+        "output_tokens": 898
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "Three video uploads failed processing because the uploaded files were invalid and unreadable by FFmpeg, causing the jobs to fail and reach the dead state.",
+        "evidence": [
+          "E1",
+          "E4"
+        ]
+      },
+      "impact": {
+        "text": "3 video uploads failed processing over the hour leading up to the alert.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:35:13.689130+00:00 based on the alert timestamp and dead job update times.",
+        "evidence": [
+          "E4"
+        ]
+      },
+      "root_cause": {
+        "category": "data",
+        "component": "worker",
+        "description": {
+          "text": "Users uploaded invalid video files that could not be read or decoded, leading to processing failure on the first attempt.",
+          "evidence": [
+            "E4"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Users uploaded malformed or non-video files -> Worker attempted to transcode the files -> FFmpeg rejected the files as unreadable -> Jobs failed and were moved to dead state.",
+          "evidence": [
+            "E4"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health check confirms 3 dead jobs in the last hour."
+        },
+        {
+          "id": "E4",
+          "why": "Query on dead jobs shows they failed with 'invalid video: not a readable video file' on the first attempt."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H1 (Temporary network timeout or storage read/write error) was ruled out because the explicit error message indicates an invalid video file format rather than an I/O or network timeout.",
+          "evidence": [
+            "E4"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "3 jobs ended up in the dead state due to invalid file contents.",
+          "evidence": [
+            "E4"
+          ]
+        }
+      ],
+      "confidence": 1.0,
+      "suggested_fix": "Improve client-side file validation and API upload checks to reject non-video or corrupted files before job creation.",
+      "if_fix_fails": "Ensure the UI provides clear feedback to users when an uploaded file format is unsupported or corrupted.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 21.0,
+    "rate_limit_wait_s": 2.0,
+    "llm_calls": 8,
+    "tool_calls": 5,
+    "input_tokens": 18737,
+    "output_tokens": 2325,
+    "tokens": 21062,
+    "estimated_usd": 0.011434,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:35:18.133680+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:35:19.738256+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1640,
+        "input_tokens": 1527,
+        "output_tokens": 113
+      },
+      {
+        "at": "2026-12-14T08:35:19.738312+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: 3 video uploads failed processing in the last hour (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-14T08:35:19.750607+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Video processing failures. 3 video uploads failed processing in the last hour",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/README.md#dashboard-and-webhooks] Reelplane > Dashboard and webhooks (score 11.2)"
+      },
+      {
+        "at": "2026-12-14T08:35:21.134968+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2517,
+        "input_tokens": 2257,
+        "output_tokens": 260
+      },
+      {
+        "at": "2026-12-14T08:35:21.135090+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 Temporary network timeout or storage read/write error between worker and storage during transcoding of those 3 specific videos, which caused the jobs to exhaust retries and die.; H2 Malformed input videos uploaded by users that caused FFmpeg to crash or fail repeatedly until the jobs reached the maximum retry limit and became dead."
+      },
+      {
+        "at": "2026-12-14T08:35:22.816078+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3857,
+        "input_tokens": 3550,
+        "output_tokens": 307
+      },
+      {
+        "at": "2026-12-14T08:35:22.816146+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Need to check the worker logs for dead jobs to distinguish between storage and FFmpeg/data errors."
+      },
+      {
+        "at": "2026-12-14T08:35:22.922579+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "sql",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT job_id, video_id, error FROM oncall.jobs WHERE state = 'dead' ORDER BY created_at DESC LIMIT 3;",
+          "max_rows": 50
+        },
+        "evidence_id": "E3",
+        "ok": false,
+        "result": "database error: column \"job_id\" does not exist"
+      },
+      {
+        "at": "2026-12-14T08:35:24.799852+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3478,
+        "input_tokens": 3036,
+        "output_tokens": 442
+      },
+      {
+        "at": "2026-12-14T08:35:24.799966+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "E3 failed because job_id is not a column in oncall.jobs (it is id). Let's query dead jobs from oncall.jobs to find the errors and video IDs."
+      },
+      {
+        "at": "2026-12-14T08:35:24.867408+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find the error messages and video IDs for the dead jobs.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT id, video_id, last_error, attempts, updated_at FROM oncall.jobs WHERE state = 'dead' ORDER BY updated_at DESC LIMIT 5",
+          "max_rows": 50
+        },
+        "evidence_id": "E4",
+        "ok": true,
+        "result": "id | video_id | last_error | attempts | updated_at"
+      },
+      {
+        "at": "2026-12-14T08:35:26.254018+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3662,
+        "input_tokens": 3362,
+        "output_tokens": 300
+      },
+      {
+        "at": "2026-12-14T08:35:26.254145+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "E4 confirms the 3 jobs failed immediately on attempt 1 with 'invalid video: not a readable video file', supporting H2 (malformed input videos) and ruling out H1 (storage/retry exhaustion). We can now conclude."
+      },
+      {
+        "at": "2026-12-14T08:35:31.412812+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2451,
+        "input_tokens": 2256,
+        "output_tokens": 195
+      },
+      {
+        "at": "2026-12-14T08:35:31.412858+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H2: If the logs for these specific jobs show that FFmpeg exited cleanly or that the error 'not a readable video file' was actually caused by a storage read error or a bug in the worker's downloader rather than the input file itself, H2 would be contradicted."
+      },
+      {
+        "at": "2026-12-14T08:35:31.570279+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Inspect the detailed worker logs for one of the dead jobs to confirm the exact FFmpeg error and input handling.",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": null,
+          "min_level": "debug",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": "402e604f-db7f-4424-bfbe-09852f864dd1",
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E5",
+        "ok": true,
+        "result": "No log entries match in the last 60 min (min level debug). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:35:32.636873+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 1127,
+        "input_tokens": 1053,
+        "output_tokens": 74
+      },
+      {
+        "at": "2026-12-14T08:35:32.636923+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The lack of recent log entries does not contradict H2, as the failed jobs may have occurred earlier than the queried time window."
+      },
+      {
+        "at": "2026-12-14T08:35:34.703719+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2330,
+        "input_tokens": 1696,
+        "output_tokens": 634
+      },
+      {
+        "at": "2026-12-14T08:35:34.703908+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Video processing failures. 3 video uploads failed processing in the last hour",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT job_id, video_id, error FROM oncall.jobs WHERE state = 'dead' ORDER BY created_at DESC LIMIT 3;",
+          "max_rows": 50
+        },
+        "ok": false
+      },
+      {
+        "id": "E4",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT id, video_id, last_error, attempts, updated_at FROM oncall.jobs WHERE state = 'dead' ORDER BY updated_at DESC LIMIT 5",
+          "max_rows": 50
+        },
+        "ok": true
+      },
+      {
+        "id": "E5",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": null,
+          "min_level": "debug",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": "402e604f-db7f-4424-bfbe-09852f864dd1",
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 1.9,
+    "input_tokens": 5833,
+    "output_tokens": 462,
+    "tokens": 6295,
+    "estimated_usd": 0.002905,
+    "error": null,
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "bad input"
+        ],
+        "facts_missing": [
+          "rest is healthy"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "missing facts: rest is healthy"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as invalid/unreadable video files being rejected by the worker, matches the category (data) and component (worker), and suggests a fix aligned with telling the uploader their files are not valid videos."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 635,
+        "output_tokens": 379
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "3 video processing jobs failed permanently because the uploaded video files were not readable.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "3 video uploads failed processing during the incident window.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:35:06+00:00, based on the first permanent worker job failure log timestamp",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "data",
+        "component": "worker",
+        "description": {
+          "text": "The worker rejected uploaded video files with the error 'invalid video: not a readable video file'.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Client uploaded unreadable or invalid video files via presigned multipart URLs and completed the uploads.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "The worker attempted to process the jobs and failed with 'not a readable video file'.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show worker errors indicating 'invalid video: not a readable video file' for permanently failed jobs."
+        }
+      ],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "Worker jobs failed permanently due to unreadable video files.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 1.0,
+      "suggested_fix": "Verify client-side video recording and upload integrity before completion.",
+      "if_fix_fails": "Check worker FFmpeg input validation and dependencies.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 5,
+    "uploads_completed": 5,
+    "upload_failures": 0,
+    "feed_reads": 14,
+    "feed_failures": 0,
+    "plays": 17,
+    "play_failures": 0
+  }
+}

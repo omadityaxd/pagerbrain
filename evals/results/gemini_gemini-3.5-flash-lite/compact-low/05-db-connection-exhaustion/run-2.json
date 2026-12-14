@@ -1,0 +1,613 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "05-db-connection-exhaustion",
+  "run": 2,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T07:48:15.446634+00:00",
+  "symptom_visible_after_s": 60.8,
+  "finished_at": "2026-12-14T07:49:55.675378+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "wrong",
+      "deterministic": {
+        "outcome": "wrong",
+        "verdict_ok": false,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [
+          "connections exhausted",
+          "names the culprit"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "said all clear during a real fault"
+        ]
+      },
+      "judge": {
+        "outcome": "wrong",
+        "reason": "The report declares 'all_clear' and explicitly rules out the analytics-export connection exhaustion, directly contradicting the answer key which identifies that as the true root cause."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 619,
+        "output_tokens": 182
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "all_clear",
+      "summary": {
+        "text": "The alert regarding high API error rates was a transient false alarm; metrics and logs show zero 5xx errors and normal request handling during the incident window.",
+        "evidence": [
+          "E5",
+          "E7"
+        ]
+      },
+      "impact": {
+        "text": "No actual impact on users or API availability was observed, as metrics indicate normal request rates and successful responses.",
+        "evidence": [
+          "E7"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:46:16+00:00 as noted in the triage details for the alert.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": null,
+      "causal_chain": [],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Shows initial alert triage notes indicating health check issues and connection counts."
+        },
+        {
+          "id": "E5",
+          "why": "Confirms no API error logs were found in the last 30 minutes."
+        },
+        {
+          "id": "E7",
+          "why": "Shows zero 5xx errors and normal request metrics on /v1/feeds and /v1/uploads."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H1: Analytics-export connections exhausting the database connection pool was ruled out because health checks and metrics show the system operating normally without 5xx errors.",
+          "evidence": [
+            "E5",
+            "E7"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "No API error logs were found in the 30 minutes leading up to the investigation.",
+          "evidence": [
+            "E5"
+          ]
+        },
+        {
+          "text": "Metrics show normal request rates and zero 5xx errors on /v1/feeds and /v1/uploads recently.",
+          "evidence": [
+            "E7"
+          ]
+        }
+      ],
+      "confidence": 0.95,
+      "suggested_fix": null,
+      "if_fix_fails": null,
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 35.6,
+    "rate_limit_wait_s": 0.0,
+    "llm_calls": 14,
+    "tool_calls": 8,
+    "input_tokens": 32614,
+    "output_tokens": 3553,
+    "tokens": 36167,
+    "estimated_usd": 0.018667,
+    "timeline": [
+      {
+        "at": "2026-12-14T07:49:20.623395+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T07:49:21.747891+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1672,
+        "input_tokens": 1547,
+        "output_tokens": 125
+      },
+      {
+        "at": "2026-12-14T07:49:21.747927+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: API error rate high, /v1/health returns 503 with database unreachable (affects api, high)"
+      },
+      {
+        "at": "2026-12-14T07:49:21.768932+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "API error rate high. API error rate high, /v1/health returns 503 with database unreachable",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[runbooks/uploads.md#checks] Runbook: uploads failing > Checks (score 13.6)"
+      },
+      {
+        "at": "2026-12-14T07:49:23.692376+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2579,
+        "input_tokens": 2302,
+        "output_tokens": 277
+      },
+      {
+        "at": "2026-12-14T07:49:23.692592+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 Analytics-export connections are exhausting the database connection pool (41 out of 50 connections active), causing the API /v1/health check to time out and 5xx errors on API requests due to database unreachability.; H2 A recent code deployment or change introduced a database connection leak in the API handlers, compounding database connection exhaustion."
+      },
+      {
+        "at": "2026-12-14T07:49:26.868447+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4089,
+        "input_tokens": 3609,
+        "output_tokens": 480
+      },
+      {
+        "at": "2026-12-14T07:49:26.868518+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "E1 confirms database connection pool exhaustion caused by analytics-export. Let's query pg_stat_activity to confirm what those analytics-export connections are doing."
+      },
+      {
+        "at": "2026-12-14T07:49:26.883328+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Inspect the active queries of analytics-export connections to understand the exhaustion.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT pid, state, query, age(clock_timestamp(), query_start) AS query_age FROM pg_stat_activity WHERE application_name = 'analytics-export'",
+          "max_rows": 50
+        },
+        "evidence_id": "E3",
+        "ok": false,
+        "result": "refused: pg_stat_activity is outside the oncall schema (readable: oncall.* views, pg_indexes, pg_stat_user_indexes, pg_stat_user_tables)"
+      },
+      {
+        "at": "2026-12-14T07:49:28.115468+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2780,
+        "input_tokens": 2531,
+        "output_tokens": 249
+      },
+      {
+        "at": "2026-12-14T07:49:28.115554+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Check sql views or health/logs to confirm connection usage details."
+      },
+      {
+        "at": "2026-12-14T07:49:28.115654+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Skipped a repeat of E1 (health)."
+      },
+      {
+        "at": "2026-12-14T07:49:29.632271+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2777,
+        "input_tokens": 2512,
+        "output_tokens": 265
+      },
+      {
+        "at": "2026-12-14T07:49:29.632354+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Need to check recent commits or metrics to see if a code deploy or traffic spike caused this."
+      },
+      {
+        "at": "2026-12-14T07:49:29.882029+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check if a recent code deployment introduced changes",
+        "tool": "git",
+        "args": {
+          "action": "recent_commits",
+          "since": "2026-12-14T06:00:00Z",
+          "until": null,
+          "commit": null,
+          "path": null,
+          "branch": "HEAD",
+          "max_commits": 15
+        },
+        "evidence_id": "E4",
+        "ok": true,
+        "result": "No commits match."
+      },
+      {
+        "at": "2026-12-14T07:49:30.947487+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2694,
+        "input_tokens": 2515,
+        "output_tokens": 179
+      },
+      {
+        "at": "2026-12-14T07:49:30.947582+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "E1 showed 41/50 connections held by analytics-export and DB unreachable. E4 rules out code changes. We can conclude since H1 is well supported by E1 and health snapshot."
+      },
+      {
+        "at": "2026-12-14T07:49:33.317897+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2289,
+        "input_tokens": 2182,
+        "output_tokens": 107
+      },
+      {
+        "at": "2026-12-14T07:49:33.317931+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H1: Finding that the active connection count in the database is normal or that API request logs show no 5xx errors or connection timeout messages."
+      },
+      {
+        "at": "2026-12-14T07:49:33.433845+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check API logs for database connection timeouts or 5xx errors to confirm whether the connection pool exhaustion is actually impacting requests.",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": null,
+          "min_level": "error",
+          "service": "api",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E5",
+        "ok": true,
+        "result": "No log entries match in the last 30 min (min level error). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T07:49:34.342250+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 1040,
+        "input_tokens": 941,
+        "output_tokens": 99
+      },
+      {
+        "at": "2026-12-14T07:49:34.342285+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Contradicted: The hypothesis predicts 5xx errors on API requests and timeouts due to connection pool exhaustion. Finding no error logs matching these conditions over the last 30 minutes contradicts the leading hypothesis."
+      },
+      {
+        "at": "2026-12-14T07:49:35.773714+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2842,
+        "input_tokens": 2640,
+        "output_tokens": 202
+      },
+      {
+        "at": "2026-12-14T07:49:35.773813+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "The health snapshot showed database exhaustion, but we need to check current metrics or health via allowed SQL views."
+      },
+      {
+        "at": "2026-12-14T07:49:35.823451+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check current health snapshot from oncall schema",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT * FROM oncall.health_now",
+          "max_rows": 50
+        },
+        "evidence_id": "E6",
+        "ok": true,
+        "result": "at | jobs_queued | jobs_runnable | oldest_runnable_job_age_s | jobs_running | expired_leases | jobs_dead_last_hour | worker_seen_age_s | cleanup_age_s | webhooks_pending | oldest_pending_webhook_age_s"
+      },
+      {
+        "at": "2026-12-14T07:49:36.991736+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2980,
+        "input_tokens": 2752,
+        "output_tokens": 228
+      },
+      {
+        "at": "2026-12-14T07:49:36.991842+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "The analytics-export connections are exhausting the pool, leading to health check timeouts and 5xx responses. Let's check health view again or request metrics to be certain."
+      },
+      {
+        "at": "2026-12-14T07:49:37.039142+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Verify API request error rates and latency spikes during the incident window.",
+        "tool": "metrics",
+        "args": {
+          "metric": "requests",
+          "minutes": 15,
+          "route": null
+        },
+        "evidence_id": "E7",
+        "ok": true,
+        "result": "requests, last 15 min, 5-minute windows:"
+      },
+      {
+        "at": "2026-12-14T07:49:38.321276+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3323,
+        "input_tokens": 3051,
+        "output_tokens": 272
+      },
+      {
+        "at": "2026-12-14T07:49:38.321410+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Metrics show no 5xx errors in the recent windows, suggesting the alert was transient or a false alarm. Concluding all clear."
+      },
+      {
+        "at": "2026-12-14T07:49:41.032783+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2478,
+        "input_tokens": 2419,
+        "output_tokens": 59
+      },
+      {
+        "at": "2026-12-14T07:49:41.032815+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Nothing could contradict H2: Client-side reports or unindexed log entries showing persistent 5xx errors from the API during the alert window despite zero recorded errors in the api service logs and metrics."
+      },
+      {
+        "at": "2026-12-14T07:49:43.064912+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2288,
+        "input_tokens": 1792,
+        "output_tokens": 496
+      },
+      {
+        "at": "2026-12-14T07:49:43.065117+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report rejected: known_facts[1]: cites no evidence"
+      },
+      {
+        "at": "2026-12-14T07:49:51.859219+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2336,
+        "input_tokens": 1821,
+        "output_tokens": 515
+      },
+      {
+        "at": "2026-12-14T07:49:51.859378+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: all_clear"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "API error rate high. API error rate high, /v1/health returns 503 with database unreachable",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT pid, state, query, age(clock_timestamp(), query_start) AS query_age FROM pg_stat_activity WHERE application_name = 'analytics-export'",
+          "max_rows": 50
+        },
+        "ok": false
+      },
+      {
+        "id": "E4",
+        "tool": "git",
+        "args": {
+          "action": "recent_commits",
+          "since": "2026-12-14T06:00:00Z",
+          "until": null,
+          "commit": null,
+          "path": null,
+          "branch": "HEAD",
+          "max_commits": 15
+        },
+        "ok": true
+      },
+      {
+        "id": "E5",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": null,
+          "min_level": "error",
+          "service": "api",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E6",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT * FROM oncall.health_now",
+          "max_rows": 50
+        },
+        "ok": true
+      },
+      {
+        "id": "E7",
+        "tool": "metrics",
+        "args": {
+          "metric": "requests",
+          "minutes": 15,
+          "route": null
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.0,
+    "input_tokens": 3673,
+    "output_tokens": 385,
+    "tokens": 4058,
+    "estimated_usd": 0.002064,
+    "error": null,
+    "grade": {
+      "outcome": "wrong",
+      "deterministic": {
+        "outcome": "wrong",
+        "verdict_ok": false,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [],
+        "facts_missing": [
+          "connections exhausted",
+          "names the culprit"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "said all clear during a real fault"
+        ]
+      },
+      "judge": {
+        "outcome": "wrong",
+        "reason": "The report declares all_clear and calls the alert a false alarm, but the answer key identifies a real root cause: database connection exhaustion due to the analytics-export client holding nearly all max_connections."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 582,
+        "output_tokens": 158
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "all_clear",
+      "summary": {
+        "text": "The alert claimed high API error rates on /v1/feeds and /v1/uploads for 3 minutes, but the logs show successful requests (200, 201, 202 status codes) on those and related routes right around the time of the alert, indicating a false alarm.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "No adverse impact observed; all recent API requests and worker jobs completed successfully.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": null,
+      "root_cause": null,
+      "causal_chain": [],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show normal successful operations for feeds, uploads, and playback events during the alert window."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "API error rate spike on /v1/feeds and /v1/uploads because recent log entries show successful 200/201 responses for these routes.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "API requests to /v1/feeds/latest and /v1/ uploads succeeded with 200/201/202 statuses around the time of the alert.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.95,
+      "suggested_fix": null,
+      "if_fix_fails": null,
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 2,
+    "uploads_completed": 1,
+    "upload_failures": 1,
+    "feed_reads": 17,
+    "feed_failures": 14,
+    "plays": 3,
+    "play_failures": 0
+  }
+}

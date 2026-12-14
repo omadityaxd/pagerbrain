@@ -1,0 +1,756 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "01-worker-crashed",
+  "run": 1,
+  "model": "groq/openai/gpt-oss-120b",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:19:25.463746+00:00",
+  "symptom_visible_after_s": 71.2,
+  "finished_at": "2026-12-14T08:25:06.419970+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "worker is down",
+          "abrupt, not clean",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the worker process dying abruptly (crash/forced termination) as the root cause, matches the category and component, and suggests restarting the worker plus investigating why it died (OOM, resource limits), all of which align with the answer key."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 809,
+        "output_tokens": 219
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "Worker heartbeats stopped, indicating the worker process is no longer running. No logs from the worker were observed for over an hour, and there is no evidence of a clean shutdown.",
+        "evidence": [
+          "E4",
+          "E7"
+        ]
+      },
+      "impact": {
+        "text": "Uploads remained queued (3 jobs) and were not being processed, potentially delaying video availability for users.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "The issue began around 2026-12-14T08:19:05Z, as indicated by the health snapshot timestamp when the stale heartbeat was first detected.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "worker",
+        "component": "worker",
+        "description": {
+          "text": "The worker process stopped unexpectedly (crash or forced termination). No clean shutdown log entry was found, and the absence of any worker logs for 60 minutes suggests an abrupt stop.",
+          "evidence": [
+            "E4",
+            "E7",
+            "E9"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker process crashed \u2192 heartbeats stopped \u2192 monitoring flagged stale heartbeat \u2192 uploads remained queued",
+          "evidence": [
+            "E4",
+            "E7"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health snapshot shows stale heartbeat and queued jobs"
+        },
+        {
+          "id": "E4",
+          "why": "No info\u2011level logs from worker in the past 30\u202fmin"
+        },
+        {
+          "id": "E7",
+          "why": "No info logs from worker in the past 60\u202fmin, indicating it stopped"
+        },
+        {
+          "id": "E9",
+          "why": "No log entries matching a clean shutdown were found"
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H2 (database connectivity issue) was ruled out because the health snapshot shows the database connection is active.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Worker heartbeats are 91\u202fs old, no jobs are running, and three jobs are queued.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "There are no recent error or info logs from the worker service.",
+          "evidence": [
+            "E3",
+            "E4",
+            "E7"
+          ]
+        }
+      ],
+      "confidence": 0.85,
+      "suggested_fix": "Investigate the worker container/pod for crashes (e.g., out\u2011of\u2011memory, OOM kill, or fatal error). Restart the worker service and add alerting for sudden termination. Review resource limits and add graceful shutdown logging.",
+      "if_fix_fails": "If restarting the worker does not restore heartbeats, check underlying host/container orchestration logs for node failures, and verify database connectivity and job queue health.",
+      "generated_by": "model",
+      "stop_reason": "the tool-call budget was used up"
+    },
+    "seconds": 231.7,
+    "rate_limit_wait_s": 198.0,
+    "llm_calls": 15,
+    "tool_calls": 12,
+    "input_tokens": 35143,
+    "output_tokens": 5886,
+    "tokens": 41029,
+    "estimated_usd": 0.015776,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:20:41.034983+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:20:42.629682+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 3346,
+        "input_tokens": 3029,
+        "output_tokens": 317
+      },
+      {
+        "at": "2026-12-14T08:20:42.629713+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Worker heartbeat stale \u2013 no worker heartbeat for over 90\u202fs while uploads are queued (affects uploads, medium)"
+      },
+      {
+        "at": "2026-12-14T08:20:42.637378+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat stale \u2013 no worker heartbeat for over 90\u202fs while uploads are queued",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[runbooks/jobs-and-worker.md#checks] Runbook: transcode jobs failing, stuck or dead-lettering > Checks (score 10.6)"
+      },
+      {
+        "at": "2026-12-14T08:20:44.208385+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2546,
+        "input_tokens": 2142,
+        "output_tokens": 404
+      },
+      {
+        "at": "2026-12-14T08:20:44.208500+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The worker process has stopped (crash or killed) causing heartbeats to cease; H2 Network partition between worker and database preventing lease renewals and heartbeat writes; H3 A recent code or configuration change introduced a bug that stops the worker heartbeat loop; H4 False alarm: health check metric stale but worker is actually alive and processing jobs"
+      },
+      {
+        "at": "2026-12-14T08:20:57.859677+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4208,
+        "input_tokens": 3538,
+        "output_tokens": 670
+      },
+      {
+        "at": "2026-12-14T08:20:57.859816+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker likely crashed; next we need log evidence to confirm or rule out H1 and H3"
+      },
+      {
+        "at": "2026-12-14T08:20:57.963414+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find a shutdown or crash entry in recent worker logs to confirm H1",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": "2026-12-14T08:21:00Z",
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "No log entries match in the last 10 min (min level error). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:21:21.167205+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3186,
+        "input_tokens": 2537,
+        "output_tokens": 649
+      },
+      {
+        "at": "2026-12-14T08:21:21.167301+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "No error logs suggest no crash; need to see if a clean shutdown was logged or if a code change stopped heartbeats."
+      },
+      {
+        "at": "2026-12-14T08:21:21.272958+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find clean shutdown or stop messages to confirm H1",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "evidence_id": "E4",
+        "ok": true,
+        "result": "No log entries match in the last 30 min (min level info). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:21:47.789352+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3128,
+        "input_tokens": 2579,
+        "output_tokens": 549
+      },
+      {
+        "at": "2026-12-14T08:21:47.789442+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "No logs means no clean shutdown; next we need to see if a recent deploy introduced a bug."
+      },
+      {
+        "at": "2026-12-14T08:21:47.801826+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "find any worker\u2011related code or config changes around the incident time",
+        "tool": "git",
+        "args": {
+          "recent_commits": true,
+          "since": "2026-12-13T08:00:00+00:00",
+          "until": "2026-12-14T09:00:00+00:00",
+          "max_commits": 10
+        },
+        "evidence_id": "E5",
+        "ok": false,
+        "result": "invalid arguments: action: Field required"
+      },
+      {
+        "at": "2026-12-14T08:22:10.960405+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3072,
+        "input_tokens": 2606,
+        "output_tokens": 466
+      },
+      {
+        "at": "2026-12-14T08:22:10.960535+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Logs show the worker produced no output, supporting a stop; we need to see if a recent deploy introduced a bug, so query git commits."
+      },
+      {
+        "at": "2026-12-14T08:22:11.103005+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find any worker\u2011related commits/deploys near the incident time",
+        "tool": "git",
+        "args": {
+          "action": "recent_commits",
+          "since": "2026-12-13T20:00:00Z",
+          "until": "2026-12-14T09:00:00Z",
+          "commit": null,
+          "path": null,
+          "branch": "HEAD",
+          "max_commits": 15
+        },
+        "evidence_id": "E6",
+        "ok": true,
+        "result": "No commits match."
+      },
+      {
+        "at": "2026-12-14T08:22:33.921808+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2893,
+        "input_tokens": 2586,
+        "output_tokens": 307
+      },
+      {
+        "at": "2026-12-14T08:22:33.921926+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "No recent commits, so code change unlikely. Need to see if worker logged a clean shutdown or crash."
+      },
+      {
+        "at": "2026-12-14T08:22:33.922098+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Skipped a repeat of E4 (logs)."
+      },
+      {
+        "at": "2026-12-14T08:22:56.398310+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2934,
+        "input_tokens": 2596,
+        "output_tokens": 338
+      },
+      {
+        "at": "2026-12-14T08:22:56.398483+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Logs show no worker activity; no recent code changes; next check DB health to see if heartbeat failures stem from DB issues"
+      },
+      {
+        "at": "2026-12-14T08:22:56.398678+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Skipped a repeat of E1 (health)."
+      },
+      {
+        "at": "2026-12-14T08:23:13.909514+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2947,
+        "input_tokens": 2573,
+        "output_tokens": 374
+      },
+      {
+        "at": "2026-12-14T08:23:13.909690+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "No worker logs in last 30\u202fmin and health shows stale heartbeat, while DB appears healthy; points to worker stopped."
+      },
+      {
+        "at": "2026-12-14T08:23:13.909804+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Skipped a repeat of E1 (health)."
+      },
+      {
+        "at": "2026-12-14T08:23:40.224040+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3120,
+        "input_tokens": 2585,
+        "output_tokens": 535
+      },
+      {
+        "at": "2026-12-14T08:23:40.224164+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "No code change; worker logs silent, so either crash or intentional stop. Need to check for maintenance shutdown messages."
+      },
+      {
+        "at": "2026-12-14T08:23:40.351653+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find any maintenance shutdown log entries for the worker",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "evidence_id": "E7",
+        "ok": true,
+        "result": "No log entries match in the last 60 min (min level info). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:24:03.900507+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3045,
+        "input_tokens": 2707,
+        "output_tokens": 338
+      },
+      {
+        "at": "2026-12-14T08:24:03.900683+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "No logs from worker or any service, pointing to worker being stopped; need to see if maintenance recorded a shutdown"
+      },
+      {
+        "at": "2026-12-14T08:24:04.050253+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "find maintenance shutdown log",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "cron",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "worker",
+          "limit": 40
+        },
+        "evidence_id": "E8",
+        "ok": true,
+        "result": "No log entries match in the last 30 min (min level info). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:24:15.345560+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2692,
+        "input_tokens": 2520,
+        "output_tokens": 172
+      },
+      {
+        "at": "2026-12-14T08:24:15.345664+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H1: A clean shutdown log entry from the worker (e.g., \"shutdown requested\" or \"worker stopped\" with clean=true) would show the process stopped intentionally, disproving a crash scenario."
+      },
+      {
+        "at": "2026-12-14T08:24:15.475098+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Search recent worker logs for a clean shutdown message to rule out an unexpected crash",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "evidence_id": "E9",
+        "ok": true,
+        "result": "No log entries match in the last 60 min (min level info). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:24:16.336765+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 1245,
+        "input_tokens": 1093,
+        "output_tokens": 152
+      },
+      {
+        "at": "2026-12-14T08:24:16.336813+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The absence of a clean shutdown log does not refute H1, which includes both crash and clean shutdown scenarios. It merely means we have no proof of a deliberate shutdown, leaving the hypothesis still viable."
+      },
+      {
+        "at": "2026-12-14T08:24:28.386810+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2667,
+        "input_tokens": 2052,
+        "output_tokens": 615
+      },
+      {
+        "at": "2026-12-14T08:24:28.387214+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat stale \u2013 no worker heartbeat for over 90\u202fs while uploads are queued",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": "2026-12-14T08:21:00Z",
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E4",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E5",
+        "tool": "git",
+        "args": {
+          "recent_commits": true,
+          "since": "2026-12-13T08:00:00+00:00",
+          "until": "2026-12-14T09:00:00+00:00",
+          "max_commits": 10
+        },
+        "ok": false
+      },
+      {
+        "id": "E6",
+        "tool": "git",
+        "args": {
+          "action": "recent_commits",
+          "since": "2026-12-13T20:00:00Z",
+          "until": "2026-12-14T09:00:00Z",
+          "commit": null,
+          "path": null,
+          "branch": "HEAD",
+          "max_commits": 15
+        },
+        "ok": true
+      },
+      {
+        "id": "E7",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E8",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "cron",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "worker",
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E9",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": "2026-12-14T08:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 35.5,
+    "input_tokens": 4533,
+    "output_tokens": 278,
+    "tokens": 4811,
+    "estimated_usd": 0.001693,
+    "error": null,
+    "grade": {
+      "outcome": "abstained",
+      "deterministic": {
+        "outcome": "abstained",
+        "verdict_ok": false,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [
+          "worker is down",
+          "abrupt, not clean",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "the report abstained"
+        ]
+      },
+      "judge": {
+        "outcome": "abstained",
+        "reason": "The report correctly identifies the symptoms (worker logs ending abruptly, no shutdown line, stale heartbeat) but explicitly abstains from naming a root cause, with an empty causal_chain and confidence 0.0."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 608,
+        "output_tokens": 178
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "abstain",
+      "summary": {
+        "text": "Worker heartbeat stale alert fired at 2026-12-14T08:20:36Z indicating no worker heartbeat for >90\u202fs while uploads were waiting. Logs show worker activity only up to 08:19:14 and no shutdown or crash messages thereafter.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Potential delay in processing pending uploads, but no evidence of actual processing failure or user impact in the provided logs.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "Around 2026-12-14T08:19:00Z, when the last worker log entry appears.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": null,
+      "causal_chain": [],
+      "evidence": [],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "Worker logged start at 08:18:20 and processed two jobs by 08:19:14. No further worker logs, shutdown messages, or errors are present in the last 50 entries.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.0,
+      "suggested_fix": null,
+      "if_fix_fails": null,
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 14,
+    "uploads_completed": 14,
+    "upload_failures": 0,
+    "feed_reads": 83,
+    "feed_failures": 0,
+    "plays": 166,
+    "play_failures": 0
+  }
+}

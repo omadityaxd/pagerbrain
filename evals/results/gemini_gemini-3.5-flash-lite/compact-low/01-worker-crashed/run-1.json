@@ -1,0 +1,423 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "01-worker-crashed",
+  "run": 1,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T07:27:17.536804+00:00",
+  "symptom_visible_after_s": 86.5,
+  "finished_at": "2026-12-14T07:29:05.632134+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "worker is down",
+          "abrupt, not clean",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category wrong"
+        ]
+      },
+      "judge": {
+        "outcome": "partial",
+        "reason": "The report correctly identifies the worker as the component and suggests restarting it, but mischaracterizes the failure as a clean/deliberate shutdown rather than an abrupt death (no shutdown line in logs), which is the key distinction in the answer key."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 675,
+        "output_tokens": 326
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The worker was deliberately stopped or shut down cleanly, causing the heartbeat to become stale and leaving jobs queued.",
+        "evidence": [
+          "E1",
+          "E3"
+        ]
+      },
+      "impact": {
+        "text": "Worker heartbeat became stale and queued video processing jobs were temporarily delayed.",
+        "evidence": [
+          "E1",
+          "E2"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:27:13+00:00 as noted in the incident triage based on worker heartbeat age.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {
+          "text": "The worker stopped processing and publishing jobs cleanly without error.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker processed jobs normally until 07:27:09+00:00.",
+          "evidence": [
+            "E3"
+          ]
+        },
+        {
+          "text": "Worker stopped cleanly without errors, causing heartbeats to cease.",
+          "evidence": [
+            "E1",
+            "E3"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Triage notes indicate worker heartbeat age is 91 s and 4 jobs are queued with 0 running."
+        },
+        {
+          "id": "E2",
+          "why": "Documentation confirms lease-based fencing and reclamation."
+        },
+        {
+          "id": "E3",
+          "why": "Worker logs show it processed and published jobs until 07:27:09+00:00, then stopped without error."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H2 (The worker crashed or lost database connectivity) because worker logs show a clean stop without error.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Architecture docs confirm lease-based fencing and reclamation.",
+          "evidence": [
+            "E2"
+          ]
+        }
+      ],
+      "confidence": 1.0,
+      "suggested_fix": "Restart the worker service if processing should resume.",
+      "if_fix_fails": "Check host system resource allocation and container runtime status.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 16.1,
+    "rate_limit_wait_s": 0.0,
+    "llm_calls": 6,
+    "tool_calls": 3,
+    "input_tokens": 15469,
+    "output_tokens": 1758,
+    "tokens": 17227,
+    "estimated_usd": 0.009036,
+    "timeline": [
+      {
+        "at": "2026-12-14T07:28:49.113485+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T07:28:50.585666+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1619,
+        "input_tokens": 1507,
+        "output_tokens": 112
+      },
+      {
+        "at": "2026-12-14T07:28:50.585702+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Worker heartbeat stale, jobs queued but not running (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-14T07:28:50.599016+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat stale, jobs queued but not running",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/docs/ARCHITECTURE.md#claim-lease-heartbeat-fencing] Architecture and decisions > The job queue and transcoding worker (Phase 4) > Claim, lease, heartbeat, fencing (score 15.2)"
+      },
+      {
+        "at": "2026-12-14T07:28:51.998681+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2550,
+        "input_tokens": 2276,
+        "output_tokens": 274
+      },
+      {
+        "at": "2026-12-14T07:28:51.998868+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The worker was deliberately stopped or shut down cleanly, leaving its heartbeat stale and jobs queued.; H2 The worker crashed or lost database connectivity, causing heartbeats to cease."
+      },
+      {
+        "at": "2026-12-14T07:28:53.941543+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4015,
+        "input_tokens": 3582,
+        "output_tokens": 433
+      },
+      {
+        "at": "2026-12-14T07:28:53.941618+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Check worker logs around incident start time to see if the worker shut down cleanly or crashed."
+      },
+      {
+        "at": "2026-12-14T07:28:54.030723+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check worker logs for shutdown or crash messages around 07:27 UTC.",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": "2026-12-14T07:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T07:28:55.491492+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4640,
+        "input_tokens": 4338,
+        "output_tokens": 302
+      },
+      {
+        "at": "2026-12-14T07:28:55.491551+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker logs show successful job completion at 07:27:09 and then silence, with no panic or error logs, indicating a clean stop."
+      },
+      {
+        "at": "2026-12-14T07:28:57.849990+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2242,
+        "input_tokens": 2202,
+        "output_tokens": 40
+      },
+      {
+        "at": "2026-12-14T07:28:57.850029+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Nothing could contradict H1: Evidence of an unexpected crash, panic, segmentation fault, or unhandled error in the worker's final moments."
+      },
+      {
+        "at": "2026-12-14T07:29:00.313516+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2161,
+        "input_tokens": 1564,
+        "output_tokens": 597
+      },
+      {
+        "at": "2026-12-14T07:29:00.313698+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat stale, jobs queued but not running",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": "2026-12-14T07:30:00Z",
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.2,
+    "input_tokens": 5763,
+    "output_tokens": 547,
+    "tokens": 6310,
+    "estimated_usd": 0.003096,
+    "error": null,
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "worker is down",
+          "abrupt, not clean"
+        ],
+        "facts_missing": [
+          "jobs piling up"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the worker as the root cause (it stopped producing logs and heartbeats, consistent with an abrupt death), and its suggested fixes (investigate why it crashed/terminated, restart the worker) align with the acceptable fixes in the key."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 715,
+        "output_tokens": 487
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The worker service stopped heartbeating after processing jobs at 07:27:09, leading to a stale worker heartbeat alert while uploads continued to complete.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Worker heartbeat became stale, delaying video transcoding jobs.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:27:09+00:00, when the last worker published log was recorded",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "worker",
+        "component": "worker",
+        "description": {
+          "text": "The worker stopped producing logs and heartbeats after 07:27:09.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker processed and published a job at 07:27:09 -> Worker stopped logging/heartbeating -> Heartbeat became stale over 90s later.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show the last worker activity at 07:27:09 and subsequent API requests up to 07:28:57."
+        }
+      ],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "API was operational and handling requests up to 07:28:57.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Worker last logged 'published' at 2026-12-14T07:27:09+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.8,
+      "suggested_fix": "Check worker container status and logs prior to 07:27:09 to see if it crashed or was terminated.",
+      "if_fix_fails": "Restart the worker container and ensure database/storage connectivity.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 6,
+    "uploads_completed": 6,
+    "upload_failures": 0,
+    "feed_reads": 28,
+    "feed_failures": 0,
+    "plays": 56,
+    "play_failures": 0
+  }
+}

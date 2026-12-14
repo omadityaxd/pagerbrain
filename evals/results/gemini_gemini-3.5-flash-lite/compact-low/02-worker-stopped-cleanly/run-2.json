@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "02-worker-stopped-cleanly",
+  "run": 2,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T07:35:27.731897+00:00",
+  "symptom_visible_after_s": 81.6,
+  "finished_at": "2026-12-14T07:37:15.291637+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "clean shutdown seen",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as a deliberate clean shutdown of the worker (not a crash), matches the category (maintenance) and component (worker), and suggests restarting the worker, which is an acceptable fix."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 721,
+        "output_tokens": 379
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The worker heartbeat became stale because the demo worker running on the operator's laptop was deliberately stopped.",
+        "evidence": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "impact": {
+        "text": "Worker heartbeat was stale for over 90 seconds while 3 upload jobs were queued.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:35:15+00:00, when the incident started as noted in the triage",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {
+          "text": "The demo worker on the operator's laptop was shut down cleanly with no jobs in progress.",
+          "evidence": [
+            "E2",
+            "E3"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Operator stopped the demo worker -> Worker logged clean shutdown and stopped -> Heartbeat became stale with jobs queued",
+          "evidence": [
+            "E1",
+            "E2",
+            "E3"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health check showing worker seen age 93 s and 3 jobs queued."
+        },
+        {
+          "id": "E2",
+          "why": "Documentation noting that the demo worker runs on a laptop and can be shut down or disconnected."
+        },
+        {
+          "id": "E3",
+          "why": "Worker logs showing a clean shutdown request and stop at 07:35:27."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H2 (worker process crashed due to OOM or unexpected failure) because worker logs show a clean shutdown request rather than a crash.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Demo worker runs on a laptop and can be shut down or disconnected without issue for the control plane.",
+          "evidence": [
+            "E2"
+          ]
+        },
+        {
+          "text": "Worker lab-worker-1 logged a clean shutdown request and stopped at 07:35:27 with no job in progress.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "confidence": 1.0,
+      "suggested_fix": "Restart the demo worker if video processing needs to resume.",
+      "if_fix_fails": "Check network connectivity and worker configuration.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 20.4,
+    "rate_limit_wait_s": 2.0,
+    "llm_calls": 6,
+    "tool_calls": 3,
+    "input_tokens": 14885,
+    "output_tokens": 1682,
+    "tokens": 16567,
+    "estimated_usd": 0.00867,
+    "timeline": [
+      {
+        "at": "2026-12-14T07:36:53.693728+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T07:36:55.199912+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1632,
+        "input_tokens": 1508,
+        "output_tokens": 124
+      },
+      {
+        "at": "2026-12-14T07:36:55.199947+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Worker heartbeat stale, no worker heartbeat for over 90 s while uploads are waiting to be processed (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-14T07:36:55.220542+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat stale, no worker heartbeat for over 90 s while uploads are waiting to be processed",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/docs/ARCHITECTURE.md#the-worker-runs-on-a-laptop-for-the-free-demo] Architecture and decisions > Key decisions > The worker runs on a laptop (for the free demo) (score 10.8)"
+      },
+      {
+        "at": "2026-12-14T07:36:57.263618+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2550,
+        "input_tokens": 2286,
+        "output_tokens": 264
+      },
+      {
+        "at": "2026-12-14T07:36:57.263706+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The demo worker running on the operator's laptop was deliberately stopped or disconnected.; H2 The worker process crashed due to an out-of-memory error or unexpected failure while processing a video."
+      },
+      {
+        "at": "2026-12-14T07:36:59.440681+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3897,
+        "input_tokens": 3580,
+        "output_tokens": 317
+      },
+      {
+        "at": "2026-12-14T07:36:59.440752+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Check worker logs to see if the worker stopped cleanly or crashed."
+      },
+      {
+        "at": "2026-12-14T07:36:59.532029+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check the last lines of the worker logs for clean shutdown or errors.",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": null,
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T07:37:01.280777+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4011,
+        "input_tokens": 3723,
+        "output_tokens": 288
+      },
+      {
+        "at": "2026-12-14T07:37:01.280860+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker logs confirm a clean shutdown (clean=true, shutdown requested: no job in progress), confirming H1 and ruling out H2."
+      },
+      {
+        "at": "2026-12-14T07:37:02.306245+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2255,
+        "input_tokens": 2206,
+        "output_tokens": 49
+      },
+      {
+        "at": "2026-12-14T07:37:02.306284+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Nothing could contradict H1: If the worker had not been deliberately shut down, we would see panic traces or unhandled error signals in the final log lines instead of a clean shutdown sequence."
+      },
+      {
+        "at": "2026-12-14T07:37:09.690585+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2222,
+        "input_tokens": 1582,
+        "output_tokens": 640
+      },
+      {
+        "at": "2026-12-14T07:37:09.690702+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat stale, no worker heartbeat for over 90 s while uploads are waiting to be processed",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": null,
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.6,
+    "input_tokens": 5783,
+    "output_tokens": 650,
+    "tokens": 6433,
+    "estimated_usd": 0.00336,
+    "error": null,
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "clean shutdown seen",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the worker's clean shutdown as the root cause, matches the maintenance category and worker component, rules out a crash, and suggests restarting the worker \u2014 all consistent with the answer key."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 777,
+        "output_tokens": 364
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The worker service shut down cleanly after finishing its jobs and did not restart, causing worker heartbeats to go stale while uploads were still being processed.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Worker heartbeats became stale and video transcoding jobs queued up without a running worker to process them.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:35:27+00:00, when the worker logged a clean shutdown.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {
+          "text": "The worker performed a clean shutdown ('shutdown requested: no job in progress', 'worker stopped') and remained offline.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker finished processing jobs and requested a shutdown due to no active jobs at 07:35:27.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Worker stopped completely, stopping heartbeats.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "New upload completion at 07:36:54 created a job with no active worker, leading to stale heartbeat alert.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show worker started at 07:34:54, processed jobs, requested shutdown at 07:35:27 with 'no job in progress', and stopped."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "Worker crash or sudden failure, because the logs explicitly show a clean shutdown request and graceful stop.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "API continued to handle requests normally, including upload completions.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Worker logged 'shutdown requested: no job in progress' and 'worker stopped' at 07:35:27+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 1.0,
+      "suggested_fix": "Restart the worker container or service.",
+      "if_fix_fails": "Check container orchestration/supervisor logs to see why the worker did not automatically restart after exiting.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 6,
+    "uploads_completed": 6,
+    "upload_failures": 0,
+    "feed_reads": 28,
+    "feed_failures": 0,
+    "plays": 56,
+    "play_failures": 0
+  }
+}

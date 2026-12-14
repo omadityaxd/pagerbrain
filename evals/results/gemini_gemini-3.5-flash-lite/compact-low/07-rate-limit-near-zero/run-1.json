@@ -1,0 +1,444 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "07-rate-limit-near-zero",
+  "run": 1,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:30:57.867436+00:00",
+  "symptom_visible_after_s": 46.8,
+  "finished_at": "2026-12-14T08:32:16.896884+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "429 / rate limiting"
+        ],
+        "facts_missing": [
+          "limits too low, not a surge"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close",
+          "missing facts: limits too low, not a surge"
+        ]
+      },
+      "judge": {
+        "outcome": "partial",
+        "reason": "The report correctly identifies the API rate limiting as the mechanism causing 429s, but misattributes the cause to clients exceeding the limit rather than a configuration change (RATE_LIMIT_SCALE set near zero) that scaled the limit down. The suggested fix (adjust client polling or thresholds) does not address the actual misconfiguration."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 786,
+        "output_tokens": 397
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "Feed reads experienced HTTP 429 rate limit errors due to ordinary clients exceeding the 120 requests per minute feed rate limit under fixed window boundary behavior.",
+        "evidence": [
+          "E1",
+          "E2",
+          "E3"
+        ]
+      },
+      "impact": {
+        "text": "Ordinary clients making feed reads were rejected with HTTP 429 responses.",
+        "evidence": [
+          "E1",
+          "E3"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:16:43+00:00, indicated by the triage start time and observed API 429 logs.",
+        "evidence": [
+          "E3"
+        ]
+      },
+      "root_cause": {
+        "category": "capacity",
+        "component": "api",
+        "description": {
+          "text": "Ordinary clients hit the 120 requests per minute per address rate limit on /v1/feeds/latest.",
+          "evidence": [
+            "E2",
+            "E3"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Clients made frequent requests to /v1/feeds/latest.",
+          "evidence": [
+            "E3"
+          ]
+        },
+        {
+          "text": "Requests exceeded the 120 per minute fixed window rate limit threshold.",
+          "evidence": [
+            "E2",
+            "E3"
+          ]
+        },
+        {
+          "text": "API returned HTTP 429 responses.",
+          "evidence": [
+            "E1",
+            "E3"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health check shows 5 out of 10 feed requests getting 429 errors."
+        },
+        {
+          "id": "E2",
+          "why": "Docs confirm feed rate limits are 120 per minute per address with fixed window behavior."
+        },
+        {
+          "id": "E3",
+          "why": "API logs show 429 rate_limited responses for /v1/feeds/latest."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H2 (Database connection or lock contention) was ruled out because API logs directly attribute the 429s to the standard rate-limiting mechanism.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Feed rate limits are set to 120 per minute per address with fixed window behavior.",
+          "evidence": [
+            "E2"
+          ]
+        },
+        {
+          "text": "API logs show multiple 429 rate_limited responses for /v1/feeds/latest.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "confidence": 0.9,
+      "suggested_fix": "Review client polling frequencies or adjust rate limit thresholds/windowing behavior if necessary.",
+      "if_fix_fails": "Investigate distributed caching for rate limits or further inspect client usage patterns.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 15.3,
+    "rate_limit_wait_s": 0.0,
+    "llm_calls": 6,
+    "tool_calls": 3,
+    "input_tokens": 13266,
+    "output_tokens": 1794,
+    "tokens": 15060,
+    "estimated_usd": 0.008465,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:31:49.263232+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:31:50.674584+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1649,
+        "input_tokens": 1532,
+        "output_tokens": 117
+      },
+      {
+        "at": "2026-12-14T08:31:50.674686+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: API 429 responses spiking for feed reads (affects api, medium)"
+      },
+      {
+        "at": "2026-12-14T08:31:50.684422+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "API 429 responses spiking. API 429 responses spiking for feed reads",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[runbooks/playback.md#checks] Runbook: playback slow or failing > Checks (score 8.3)"
+      },
+      {
+        "at": "2026-12-14T08:31:52.554711+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2553,
+        "input_tokens": 2285,
+        "output_tokens": 268
+      },
+      {
+        "at": "2026-12-14T08:31:52.554842+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 Ordinary clients exceeding the 120 requests per minute feed rate limit due to bursty traffic or fixed window boundary behavior.; H2 Database connection or lock contention affecting rate-limiting counters in Postgres."
+      },
+      {
+        "at": "2026-12-14T08:31:54.152875+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3884,
+        "input_tokens": 3583,
+        "output_tokens": 301
+      },
+      {
+        "at": "2026-12-14T08:31:54.152968+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Health check and docs confirm the 429s on /v1/feeds/latest match expected rate limiting behavior and database is completely idle."
+      },
+      {
+        "at": "2026-12-14T08:31:56.348342+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2291,
+        "input_tokens": 2127,
+        "output_tokens": 164
+      },
+      {
+        "at": "2026-12-14T08:31:56.348388+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H1: If the 429 errors were occurring for clients with significantly fewer than 120 requests per minute, or if the errors were due to a Postgres error incrementing the counter incorrectly rather than actual traffic volume, it would contradict H1."
+      },
+      {
+        "at": "2026-12-14T08:31:56.454074+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check API logs for 429 responses and associated request metadata to see if clients are genuinely exceeding 120 requests per minute.",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": null,
+          "min_level": "info",
+          "service": "api",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "429",
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T08:31:58.085695+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 2264,
+        "input_tokens": 2125,
+        "output_tokens": 139
+      },
+      {
+        "at": "2026-12-14T08:31:58.085746+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The logs show consistent 429 rate_limit errors on the feed endpoint, which aligns with clients hitting the rate limit due to bursty traffic or window boundaries as suggested by H1."
+      },
+      {
+        "at": "2026-12-14T08:32:00.071725+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2419,
+        "input_tokens": 1614,
+        "output_tokens": 805
+      },
+      {
+        "at": "2026-12-14T08:32:00.072063+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "API 429 responses spiking. API 429 responses spiking for feed reads",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": null,
+          "min_level": "info",
+          "service": "api",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "429",
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.4,
+    "input_tokens": 5724,
+    "output_tokens": 637,
+    "tokens": 6361,
+    "estimated_usd": 0.00331,
+    "error": null,
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "429 / rate limiting",
+          "limits too low, not a surge"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close"
+        ]
+      },
+      "judge": {
+        "outcome": "partial",
+        "reason": "The report correctly identifies the API rate limiting as the issue and mentions 'strict rate limit configuration,' but it misclassifies the category as 'capacity' instead of 'config,' suggests 'high request volume' as a possible cause (contradicting the key which states there is no real traffic surge), and fails to identify the specific mechanism (RATE_LIMIT_SCALE set near zero). The suggested fix is vague and does not match the acceptable fix of restoring RATE_LIMIT_SCALE to 1."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 755,
+        "output_tokens": 450
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The API is returning HTTP 429 rate_limited errors on GET /v1/feeds/latest requests starting around 2026-12-14T08:31:27+00:00.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Ordinary clients experiencing feed read rate limiting and inability to fetch latest feeds.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:31:27+00:00 based on the first WARN log for rate_limited on the feeds route",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "capacity",
+        "component": "api",
+        "description": {
+          "text": "Rate limiting is triggered on /v1/feeds/latest requests due to high request volume or strict rate limit configuration.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Clients request GET /v1/feeds/latest repeatedly -> API rejects with HTTP 429 rate_limited",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show multiple consecutive WARN messages with status 429 and error_code 'rate_limited' for route /v1/feeds/latest starting at 2026-12-14T08:31:27+00:00."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "Worker crashes or issues, because the worker successfully processed and published a video at 2026-12-14T08:30:50+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "API requests to /v1/feeds/latest are returning 429 rate_limited.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Health checks and video completion/uploads were functioning correctly immediately prior.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.8,
+      "suggested_fix": "Review rate limiting thresholds or client polling intervals for /v1/feeds/latest.",
+      "if_fix_fails": "Investigate downstream database load or Redis/Postgres rate counter performance.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 1,
+    "uploads_completed": 1,
+    "upload_failures": 0,
+    "feed_reads": 15,
+    "feed_failures": 9,
+    "plays": 6,
+    "play_failures": 0
+  }
+}

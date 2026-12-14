@@ -1,0 +1,738 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "06-lock-held-by-long-transaction",
+  "run": 2,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:28:14.283622+00:00",
+  "symptom_visible_after_s": 81.4,
+  "finished_at": "2026-12-14T08:30:11.315307+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "wrong",
+      "deterministic": {
+        "outcome": "wrong",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [],
+        "facts_missing": [
+          "lock / open transaction",
+          "names the culprit"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close",
+          "component wrong",
+          "missing facts: lock / open transaction, names the culprit"
+        ]
+      },
+      "judge": {
+        "outcome": "wrong",
+        "reason": "The report incorrectly concludes the worker crashed or stopped, when the true root cause is that the worker is alive but its heartbeat update is blocked by a row lock held by an idle 'backfill-script' session in an open transaction. The suggested fix of restarting the worker would not resolve the lock contention."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 770,
+        "output_tokens": 305
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The worker process stopped or crashed after successfully publishing a job at 08:28:04, resulting in a stale heartbeat and queued jobs remaining unprocessed.",
+        "evidence": [
+          "E1",
+          "E3",
+          "E8",
+          "E9"
+        ]
+      },
+      "impact": {
+        "text": "Video processing jobs are delayed as the worker has stopped sending heartbeats and processing new tasks.",
+        "evidence": [
+          "E1",
+          "E7"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:28:02+00:00, known from the last recorded worker heartbeat timestamp in maintenance bookkeeping.",
+        "evidence": [
+          "E9"
+        ]
+      },
+      "root_cause": {
+        "category": "worker",
+        "component": "worker",
+        "description": {
+          "text": "The worker stopped emitting logs and heartbeats after 08:28:04, leading to a stale worker state.",
+          "evidence": [
+            "E3",
+            "E8",
+            "E9"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker successfully completes a job and publishes it at 08:28:04.",
+          "evidence": [
+            "E3"
+          ]
+        },
+        {
+          "text": "Worker process stops or crashes, ceasing further log output and heartbeats.",
+          "evidence": [
+            "E8",
+            "E9"
+          ]
+        },
+        {
+          "text": "Worker heartbeat becomes stale, triggering the alert.",
+          "evidence": [
+            "E1",
+            "E9"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Shows the worker heartbeat is 93 seconds old."
+        },
+        {
+          "id": "E3",
+          "why": "Worker logs show last activity at 08:28:04."
+        },
+        {
+          "id": "E7",
+          "why": "Jobs show three queued and no active locks."
+        },
+        {
+          "id": "E8",
+          "why": "Worker logs show clean startup and then silence after the job publish."
+        },
+        {
+          "id": "E9",
+          "why": "Maintenance table shows worker:seen timestamp matches the start of the stale period."
+        }
+      ],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "Worker heartbeat is 93 s old and matches the last seen timestamp in maintenance.",
+          "evidence": [
+            "E1",
+            "E9"
+          ]
+        },
+        {
+          "text": "Worker logs show a successful job publish at 08:28:04 followed by complete silence.",
+          "evidence": [
+            "E3",
+            "E8"
+          ]
+        }
+      ],
+      "confidence": 0.9,
+      "suggested_fix": "Restart the worker container or service.",
+      "if_fix_fails": "Check container host resources and Docker daemon logs for OOM kills or underlying infrastructure issues.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 30.1,
+    "rate_limit_wait_s": 0.0,
+    "llm_calls": 13,
+    "tool_calls": 10,
+    "input_tokens": 35952,
+    "output_tokens": 3756,
+    "tokens": 39708,
+    "estimated_usd": 0.020176,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:29:40.160014+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:29:42.130086+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1702,
+        "input_tokens": 1570,
+        "output_tokens": 132
+      },
+      {
+        "at": "2026-12-14T08:29:42.130136+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Worker heartbeat is stale and video processing jobs are not running (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-14T08:29:42.142946+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat is stale and video processing jobs are not running",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/docs/ARCHITECTURE.md#claim-lease-heartbeat-fencing] Architecture and decisions > The job queue and transcoding worker (Phase 4) > Claim, lease, heartbeat, fencing (score 13.6)"
+      },
+      {
+        "at": "2026-12-14T08:29:43.564594+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2572,
+        "input_tokens": 2334,
+        "output_tokens": 238
+      },
+      {
+        "at": "2026-12-14T08:29:43.564711+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The worker is blocked or waiting on a database lock (active connection with a transaction age of 66 s waiting on a lock), preventing it from heartbeating or processing jobs.; H2 The worker process crashed or was stopped while holding a transaction open and blocking."
+      },
+      {
+        "at": "2026-12-14T08:29:45.839064+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3999,
+        "input_tokens": 3605,
+        "output_tokens": 394
+      },
+      {
+        "at": "2026-12-14T08:29:45.839346+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Examine worker logs around the incident start time to see what statement the worker is executing or waiting on."
+      },
+      {
+        "at": "2026-12-14T08:29:45.932100+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check worker logs for recent statements or errors leading to the blocked transaction.",
+        "tool": "logs",
+        "args": {
+          "minutes": 5,
+          "until": null,
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T08:29:47.804048+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4370,
+        "input_tokens": 4010,
+        "output_tokens": 360
+      },
+      {
+        "at": "2026-12-14T08:29:47.804178+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "The worker finished a job at 08:28:04 and stopped logging. Let's check database locks and activity to see why the connection is waiting."
+      },
+      {
+        "at": "2026-12-14T08:29:47.830511+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check active database locks and queries blocking the worker.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT pid, age(clock_timestamp(), query_start) AS age, wait_event_type, wait_event, query FROM pg_stat_activity WHERE datname = current_database() AND state != 'idle'",
+          "max_rows": 50
+        },
+        "evidence_id": "E4",
+        "ok": false,
+        "result": "refused: pg_stat_activity is outside the oncall schema (readable: oncall.* views, pg_indexes, pg_stat_user_indexes, pg_stat_user_tables)"
+      },
+      {
+        "at": "2026-12-14T08:29:49.238852+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2799,
+        "input_tokens": 2573,
+        "output_tokens": 226
+      },
+      {
+        "at": "2026-12-14T08:29:49.238994+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Need to check allowed views or worker logs further to identify the lock, but since pg_stat_activity is forbidden, let's check logs with error level."
+      },
+      {
+        "at": "2026-12-14T08:29:49.390388+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check for any errors in worker logs.",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": null,
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E5",
+        "ok": true,
+        "result": "No log entries match in the last 10 min (min level error). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:29:50.907190+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2800,
+        "input_tokens": 2557,
+        "output_tokens": 243
+      },
+      {
+        "at": "2026-12-14T08:29:50.907351+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "E4 showed pg_stat_activity is unavailable, and E5 showed no worker errors. Let's check the database using allowed sql views on jobs to see if any job is currently stuck or locked."
+      },
+      {
+        "at": "2026-12-14T08:29:51.006306+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check if any job is currently claimed and stuck.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT id, status, locked_at, attempt FROM oncall.jobs WHERE status = 'claimed'",
+          "max_rows": 50
+        },
+        "evidence_id": "E6",
+        "ok": false,
+        "result": "database error: column \"status\" does not exist"
+      },
+      {
+        "at": "2026-12-14T08:29:52.903369+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2958,
+        "input_tokens": 2672,
+        "output_tokens": 286
+      },
+      {
+        "at": "2026-12-14T08:29:52.903555+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Let's check the current jobs and their lease / state using sql in the oncall schema."
+      },
+      {
+        "at": "2026-12-14T08:29:52.955950+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check job states and heartbeat status of workers.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT state, lease_owner, heartbeat_at, age(clock_timestamp(), heartbeat_at) AS heartbeat_age FROM oncall.jobs;",
+          "max_rows": 50
+        },
+        "evidence_id": "E7",
+        "ok": true,
+        "result": "state | lease_owner | heartbeat_at | heartbeat_age"
+      },
+      {
+        "at": "2026-12-14T08:29:54.690168+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 2978,
+        "input_tokens": 2741,
+        "output_tokens": 237
+      },
+      {
+        "at": "2026-12-14T08:29:54.690345+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "The worker finished a job at 08:28:04 and has been silent since, with heartbeat stale. Let's check the last logs of the worker around that time to see if it crashed or stopped."
+      },
+      {
+        "at": "2026-12-14T08:29:54.798050+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check final log lines of worker to confirm crash or stop.",
+        "tool": "logs",
+        "args": {
+          "minutes": 5,
+          "until": null,
+          "min_level": "debug",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 20
+        },
+        "evidence_id": "E8",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T08:29:56.339539+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4077,
+        "input_tokens": 3753,
+        "output_tokens": 324
+      },
+      {
+        "at": "2026-12-14T08:29:56.339750+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker logs show it started, processed a job, published it at 08:28:04, and then went completely silent without logging a shutdown. The heartbeat has since gone stale. Let's check `oncall.maintenance` for the last worker heartbeat recorded in the database."
+      },
+      {
+        "at": "2026-12-14T08:29:56.390769+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check maintenance and heartbeat bookkeeping in the database.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT * FROM oncall.maintenance;",
+          "max_rows": 50
+        },
+        "evidence_id": "E9",
+        "ok": true,
+        "result": "task | last_run_at"
+      },
+      {
+        "at": "2026-12-14T08:29:58.081276+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3151,
+        "input_tokens": 2886,
+        "output_tokens": 265
+      },
+      {
+        "at": "2026-12-14T08:29:58.081497+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker heartbeat is stale, logs stopped after job completion, maintenance table confirms last seen timestamp. Let's check health to confirm current status."
+      },
+      {
+        "at": "2026-12-14T08:29:58.081697+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Skipped a repeat of E1 (health)."
+      },
+      {
+        "at": "2026-12-14T08:29:59.571580+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3024,
+        "input_tokens": 2859,
+        "output_tokens": 165
+      },
+      {
+        "at": "2026-12-14T08:29:59.571790+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "The worker finished a job at 08:28:04 and stopped sending heartbeats/logs. The last heartbeat in maintenance is 08:28:02. The worker has cleanly or uncleanly stopped after a job."
+      },
+      {
+        "at": "2026-12-14T08:30:03.383940+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2577,
+        "input_tokens": 2508,
+        "output_tokens": 69
+      },
+      {
+        "at": "2026-12-14T08:30:03.383985+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Nothing could contradict H1: A log entry indicating a clean shutdown (such as 'shutdown requested' or 'worker stopped with clean=true') appearing in the worker logs after the final job completion at 08:28:04."
+      },
+      {
+        "at": "2026-12-14T08:30:05.850894+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2701,
+        "input_tokens": 1884,
+        "output_tokens": 817
+      },
+      {
+        "at": "2026-12-14T08:30:05.851251+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat is stale and video processing jobs are not running",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 5,
+          "until": null,
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E4",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT pid, age(clock_timestamp(), query_start) AS age, wait_event_type, wait_event, query FROM pg_stat_activity WHERE datname = current_database() AND state != 'idle'",
+          "max_rows": 50
+        },
+        "ok": false
+      },
+      {
+        "id": "E5",
+        "tool": "logs",
+        "args": {
+          "minutes": 10,
+          "until": null,
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E6",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT id, status, locked_at, attempt FROM oncall.jobs WHERE status = 'claimed'",
+          "max_rows": 50
+        },
+        "ok": false
+      },
+      {
+        "id": "E7",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT state, lease_owner, heartbeat_at, age(clock_timestamp(), heartbeat_at) AS heartbeat_age FROM oncall.jobs;",
+          "max_rows": 50
+        },
+        "ok": true
+      },
+      {
+        "id": "E8",
+        "tool": "logs",
+        "args": {
+          "minutes": 5,
+          "until": null,
+          "min_level": "debug",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 20
+        },
+        "ok": true
+      },
+      {
+        "id": "E9",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT * FROM oncall.maintenance;",
+          "max_rows": 50
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.7,
+    "input_tokens": 5822,
+    "output_tokens": 747,
+    "tokens": 6569,
+    "estimated_usd": 0.003614,
+    "error": null,
+    "grade": {
+      "outcome": "wrong",
+      "deterministic": {
+        "outcome": "wrong",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [],
+        "facts_missing": [
+          "lock / open transaction",
+          "names the culprit"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category wrong",
+          "component wrong",
+          "missing facts: lock / open transaction, names the culprit"
+        ]
+      },
+      "judge": {
+        "outcome": "wrong",
+        "reason": "The report attributes the incident to an intentional worker shutdown or maintenance stop, when the true root cause is a database row lock held by an idle backfill-script session blocking the worker's heartbeat update. The category, component, and suggested fix are all incorrect."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 886,
+        "output_tokens": 311
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The worker service started up at 2026-12-14T08:27:39+00:00, processed one job, published it at 2026-12-14T08:28:04+00:00, and then stopped sending heartbeats or processing further jobs, leading to a stale worker heartbeat alert.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Video transcoding worker went quiet after processing a single job at 08:28:04, failing to heartbeat for over 90 seconds while API requests continued normally.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:28:04+00:00, when the worker published its last recorded job and went silent.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {
+          "text": "The worker service finished its processing task and stopped logging or heartbeating, matching a clean or intentional shutdown (maintenance/stop) rather than an error crash.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker started at 08:27:39 -> processed and published a job at 08:28:04 -> stopped sending heartbeats.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show worker startup at 08:27:39, last published job at 08:28:04, and no subsequent worker logs while API requests continue."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "API outage, because API requests continued successfully past the alert time.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Worker started at 2026-12-14T08:27:39+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Worker published its last job at 2026-12-14T08:28:04+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "API continued handling requests normally up to 2026-12-14T08:30:05+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.8,
+      "suggested_fix": "Check worker container deployment status or logs beyond the truncated window to see if it was scaled down or intentionally stopped.",
+      "if_fix_fails": "Inspect underlying host and docker daemon logs for OOM kills.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 4,
+    "uploads_completed": 4,
+    "upload_failures": 0,
+    "feed_reads": 31,
+    "feed_failures": 0,
+    "plays": 31,
+    "play_failures": 0
+  }
+}

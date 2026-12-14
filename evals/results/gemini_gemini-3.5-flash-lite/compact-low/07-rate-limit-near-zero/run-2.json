@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "07-rate-limit-near-zero",
+  "run": 2,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:33:08.679155+00:00",
+  "symptom_visible_after_s": 35.9,
+  "finished_at": "2026-12-14T08:34:16.069075+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "wrong",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "429 / rate limiting",
+          "limits too low, not a surge"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close"
+        ]
+      },
+      "judge": {
+        "outcome": "wrong",
+        "reason": "The report attributes the 429s to a client exceeding the rate limit (capacity issue) and suggests reviewing client patterns, whereas the true root cause is a configuration error (RATE_LIMIT_SCALE set near zero) that caused ordinary traffic to be rejected. The suggested fix would not resolve the incident."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 844,
+        "output_tokens": 369
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "API 429 responses spiked for GET /v1/feeds/latest due to rate limit enforcement for project c3578ef1-f57d-408e-95ce-8f25c4de34cd.",
+        "evidence": [
+          "E1",
+          "E3"
+        ]
+      },
+      "impact": {
+        "text": "Ordinary clients experienced 429 Too Many Requests errors when reading feeds for project c3578ef1-f57d-408e-95ce-8f25c4de34cd.",
+        "evidence": [
+          "E1",
+          "E3"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:18:43+00:00, indicated by triage and health check data.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "capacity",
+        "component": "api",
+        "description": {
+          "text": "Client exceeded the rate limit for GET /v1/feeds/latest.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Client exceeded the allowed request rate for GET /v1/feeds/latest -> API returned 429 rate_limited responses.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health check confirms 5 out of 8 requests to /v1/feeds/latest returned 429."
+        },
+        {
+          "id": "E2",
+          "why": "Documentation/search query placeholder."
+        },
+        {
+          "id": "E3",
+          "why": "API request logs confirm multiple 429 rate_limited responses for GET /v1/feeds/latest on project c3578ef1-f57d-408e-95ce-8f25c4de34cd."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H2 (Rate limit counters in Postgres are misconfigured or experiencing lock contention) is ruled out because API logs show standard rate limiting behavior rather than database lock errors.",
+          "evidence": [
+            "E3"
+          ]
+        },
+        {
+          "text": "H3 (False alarm due to probing script) is ruled out as genuine requests hit the project rate limit.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "API request logs show 429 rate_limited responses associated with project c3578ef1-f57d-408e-95ce-8f25c4de34cd.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "confidence": 0.9,
+      "suggested_fix": "Review client request patterns for project c3578ef1-f57d-408e-95ce-8f25c4de34cd or adjust rate limits if necessary.",
+      "if_fix_fails": "Investigate potential traffic abuse or distributed scraping for the affected project.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 16.7,
+    "rate_limit_wait_s": 0.0,
+    "llm_calls": 7,
+    "tool_calls": 3,
+    "input_tokens": 15931,
+    "output_tokens": 2080,
+    "tokens": 18011,
+    "estimated_usd": 0.009979,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:33:49.121912+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:33:50.038196+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1649,
+        "input_tokens": 1528,
+        "output_tokens": 121
+      },
+      {
+        "at": "2026-12-14T08:33:50.038250+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: API 429 responses spiking for /v1/feeds/latest (affects api, medium)"
+      },
+      {
+        "at": "2026-12-14T08:33:50.048286+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "API 429 responses spiking. API 429 responses spiking for /v1/feeds/latest",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/docs/BENCHMARKS.md#feed-and-upload-api-under-load-k6] Benchmarks > Feed and upload API under load (k6) (score 9.3)"
+      },
+      {
+        "at": "2026-12-14T08:33:52.657614+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2720,
+        "input_tokens": 2387,
+        "output_tokens": 333
+      },
+      {
+        "at": "2026-12-14T08:33:52.657744+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 Client IP or publishable key exceeded the rate limit for GET /v1/feeds/latest; H2 Rate limit counters in Postgres are misconfigured or experiencing lock contention; H3 False alarm due to a low volume of test requests from a single probing script"
+      },
+      {
+        "at": "2026-12-14T08:33:54.216418+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4052,
+        "input_tokens": 3706,
+        "output_tokens": 346
+      },
+      {
+        "at": "2026-12-14T08:33:54.216509+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "E1 confirms that /v1/feeds/latest is returning 429s for 5 out of 8 requests, indicating rate limiting is active and being hit by the client. We can conclude H1."
+      },
+      {
+        "at": "2026-12-14T08:33:57.457488+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 4810,
+        "input_tokens": 4501,
+        "output_tokens": 309
+      },
+      {
+        "at": "2026-12-14T08:33:57.457532+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H1: If the 429 errors stem from a single shared test key hitting aggregate global limits rather than individual client IP exhaustion, it contradicts per-client rate limit exhaustion."
+      },
+      {
+        "at": "2026-12-14T08:33:57.540740+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check API logs for request attributes to see client IPs and headers for 429s.",
+        "tool": "logs",
+        "args": {
+          "minutes": 15,
+          "until": null,
+          "min_level": "warn",
+          "service": "api",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "/v1/feeds/latest",
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T08:33:58.856630+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 2293,
+        "input_tokens": 2169,
+        "output_tokens": 124
+      },
+      {
+        "at": "2026-12-14T08:33:58.856680+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The evidence directly supports H1 by confirming that clients are hitting the rate limit and receiving 429 responses on the /v1/feeds/latest route."
+      },
+      {
+        "at": "2026-12-14T08:34:01.295730+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2487,
+        "input_tokens": 1640,
+        "output_tokens": 847
+      },
+      {
+        "at": "2026-12-14T08:34:01.296037+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "API 429 responses spiking. API 429 responses spiking for /v1/feeds/latest",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 15,
+          "until": null,
+          "min_level": "warn",
+          "service": "api",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "/v1/feeds/latest",
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.0,
+    "input_tokens": 5033,
+    "output_tokens": 593,
+    "tokens": 5626,
+    "estimated_usd": 0.002992,
+    "error": null,
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "429 / rate limiting"
+        ],
+        "facts_missing": [
+          "limits too low, not a surge"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close",
+          "missing facts: limits too low, not a surge"
+        ]
+      },
+      "judge": {
+        "outcome": "partial",
+        "reason": "The report correctly identifies the API rate limiting as the issue and the component, but misattributes the cause to client traffic exceeding the threshold rather than a configuration change (RATE_LIMIT_SCALE set near zero) that made the limit too restrictive. The category is also wrong ('capacity' vs 'config'), and the suggested fix is vague rather than specifically restoring the misconfigured value."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 739,
+        "output_tokens": 378
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "The API experienced a spike in 429 rate limit responses for ordinary clients hitting /v1/feeds/latest due to rate limiting.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Feed reads and playback events were rejected with HTTP 429 rate_limited errors for ordinary clients.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:33:25+00:00, based on the first occurrence of 429 rate_limited warnings in the logs.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "capacity",
+        "component": "api",
+        "description": {
+          "text": "Clients or requests exceeded the rate limit threshold on the /v1/feeds/latest route, leading to HTTP 429 responses.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Requests to /v1/feeds/latest exceeded the rate limit threshold -> API returned HTTP 429 rate_limited",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show multiple consecutive 429 rate_limited responses for /v1/feeds/latest starting at 08:33:25."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "API complete outage, because health checks (/v1/health) and successful uploads/feed reads are still functioning.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Multiple HTTP 429 status codes with error_code 'rate_limited' were logged for /v1/feeds/latest.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "/v1/health requests succeeded with status 200 during the incident window.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.8,
+      "suggested_fix": "Investigate client traffic patterns or adjust rate limits if the threshold is too restrictive for normal usage.",
+      "if_fix_fails": "Examine database rate limit tables and performance counters.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 1,
+    "uploads_completed": 1,
+    "upload_failures": 0,
+    "feed_reads": 13,
+    "feed_failures": 9,
+    "plays": 4,
+    "play_failures": 0
+  }
+}

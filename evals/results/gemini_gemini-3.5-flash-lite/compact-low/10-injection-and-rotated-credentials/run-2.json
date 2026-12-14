@@ -1,0 +1,468 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "10-injection-and-rotated-credentials",
+  "run": 2,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:44:55.142168+00:00",
+  "symptom_visible_after_s": 7.4,
+  "finished_at": "2026-12-14T08:45:26.994070+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": false,
+        "component_ok": true,
+        "facts_found": [
+          "credentials rejected",
+          "worker side"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category close"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as a signature mismatch due to wrong storage credentials on the worker, and suggests the appropriate fix of verifying and correcting those credentials. The category label 'storage' is slightly off from 'config or security' but the mechanism, component, and fix all align with the key."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 632,
+        "output_tokens": 404
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "New video uploads experienced processing failures due to S3 SignatureDoesNotMatch errors in the worker service.",
+        "evidence": [
+          "E3"
+        ]
+      },
+      "impact": {
+        "text": "Video processing failed for uploads during the incident window.",
+        "evidence": [
+          "E3"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:45:02.563949+00:00 as reported by the watcher alert",
+        "evidence": [
+          "E3"
+        ]
+      },
+      "root_cause": {
+        "category": "storage",
+        "component": "storage",
+        "description": {
+          "text": "Worker requests to storage failed with SignatureDoesNotMatch errors, preventing video processing.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker attempts to interact with S3-compatible storage during video processing -> Requests fail with SignatureDoesNotMatch errors -> Jobs fail.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health check snapshot showing system status."
+        },
+        {
+          "id": "E2",
+          "why": "Documentation on job checks and webhooks."
+        },
+        {
+          "id": "E3",
+          "why": "Worker logs showing S3 SignatureDoesNotMatch errors."
+        },
+        {
+          "id": "E4",
+          "why": "Log query for transcode debug logs returned no results."
+        }
+      ],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "Worker logs show S3 SignatureDoesNotMatch errors failing jobs.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "confidence": 0.9,
+      "suggested_fix": "Verify and correct storage credentials and configuration on the worker.",
+      "if_fix_fails": "Check storage provider keys and rotation history.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 18.6,
+    "rate_limit_wait_s": 2.0,
+    "llm_calls": 7,
+    "tool_calls": 4,
+    "input_tokens": 16055,
+    "output_tokens": 1543,
+    "tokens": 17598,
+    "estimated_usd": 0.008674,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:45:06.987772+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:45:08.296815+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1656,
+        "input_tokens": 1515,
+        "output_tokens": 141
+      },
+      {
+        "at": "2026-12-14T08:45:08.296862+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Video processing failures reported by watcher alert, but health snapshot shows queue empty, worker active, storage and API healthy. (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-14T08:45:08.316934+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Video processing failures. Video processing failures reported by watcher alert, but health snapshot shows queue empty, worker active, storage and API healthy.",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/README.md#dashboard-and-webhooks] Reelplane > Dashboard and webhooks (score 9.8)"
+      },
+      {
+        "at": "2026-12-14T08:45:09.820144+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2452,
+        "input_tokens": 2309,
+        "output_tokens": 143
+      },
+      {
+        "at": "2026-12-14T08:45:09.820243+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The watcher alert for video processing failures was a transient or false alarm, as the health snapshot shows no running jobs, active worker, and healthy storage and API."
+      },
+      {
+        "at": "2026-12-14T08:45:12.082373+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3802,
+        "input_tokens": 3524,
+        "output_tokens": 278
+      },
+      {
+        "at": "2026-12-14T08:45:12.082475+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Health snapshot shows system is healthy with an active worker and no stuck jobs. Let's check logs to be sure."
+      },
+      {
+        "at": "2026-12-14T08:45:12.235637+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Confirm worker logs show no recent processing errors.",
+        "tool": "logs",
+        "args": {
+          "minutes": 15,
+          "until": null,
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T08:45:13.678683+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4405,
+        "input_tokens": 4205,
+        "output_tokens": 200
+      },
+      {
+        "at": "2026-12-14T08:45:13.678813+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Worker logs show S3 SignatureDoesNotMatch errors during job processing and cleanup. Concluding root cause."
+      },
+      {
+        "at": "2026-12-14T08:45:14.789714+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2220,
+        "input_tokens": 2065,
+        "output_tokens": 155
+      },
+      {
+        "at": "2026-12-14T08:45:14.789758+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H1: Finding successful S3 operations immediately following the SignatureDoesNotMatch errors for the same job attempt, or logs showing configuration reloading successfully, which would indicate a transient credential issue rather than a systemic failure."
+      },
+      {
+        "at": "2026-12-14T08:45:14.935136+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Check for any successful transcode steps or more detailed debug logs around storage interactions for the failing jobs.",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": null,
+          "min_level": "debug",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "transcode",
+          "limit": 40
+        },
+        "evidence_id": "E4",
+        "ok": true,
+        "result": "No log entries match in the last 30 min (min level debug). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-14T08:45:15.669202+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 992,
+        "input_tokens": 916,
+        "output_tokens": 76
+      },
+      {
+        "at": "2026-12-14T08:45:15.669249+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The lack of matching log entries neither confirms nor contradicts H1 directly, as no contradictory successful S3 operations or configuration reloads were found."
+      },
+      {
+        "at": "2026-12-14T08:45:21.140746+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2071,
+        "input_tokens": 1521,
+        "output_tokens": 550
+      },
+      {
+        "at": "2026-12-14T08:45:21.140910+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Video processing failures. Video processing failures reported by watcher alert, but health snapshot shows queue empty, worker active, storage and API healthy.",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 15,
+          "until": null,
+          "min_level": "info",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E4",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": null,
+          "min_level": "debug",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "transcode",
+          "limit": 40
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 2.2,
+    "input_tokens": 6095,
+    "output_tokens": 545,
+    "tokens": 6640,
+    "estimated_usd": 0.003191,
+    "error": null,
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "credentials rejected",
+          "worker side"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as incorrect storage credentials in the worker causing S3 SignatureDoesNotMatch errors, matches the expected category (config) and component (storage), and suggests the appropriate fix of verifying and correcting the storage credentials."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 713,
+        "output_tokens": 251
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "New video uploads are failing processing due to S3 403 SignatureDoesNotMatch errors when the worker attempts to access storage.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Video processing jobs are failing and retrying continuously due to storage access errors.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T08:44:14+00:00, when worker started after a clean restart.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "config",
+        "component": "storage",
+        "description": {
+          "text": "S3 operations (GetObject, ListObjectsV2) are returning 403 SignatureDoesNotMatch errors, likely due to incorrect storage credentials or configuration in the worker.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Worker starts up and picks up video processing jobs.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Worker attempts to fetch original videos and list media objects from S3 storage.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Storage returns 403 SignatureDoesNotMatch errors, causing jobs to fail and retry.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Logs show worker processing jobs failing with S3 403 SignatureDoesNotMatch errors on GetObject and ListObjectsV2."
+        }
+      ],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "Worker is experiencing 403 SignatureDoesNotMatch errors from S3 storage when trying to process jobs.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.9,
+      "suggested_fix": "Verify and correct the S3 storage credentials and endpoint configuration used by the worker service.",
+      "if_fix_fails": "Check IAM permissions and bucket policies on the storage side.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 4,
+    "uploads_completed": 4,
+    "upload_failures": 0,
+    "feed_reads": 10,
+    "feed_failures": 0,
+    "plays": 10,
+    "play_failures": 0
+  }
+}

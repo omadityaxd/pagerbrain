@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "08-corrupt-upload",
+  "run": 2,
+  "model": "gemini/gemini-3.5-flash-lite",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-14T08:36:47.354059+00:00",
+  "symptom_visible_after_s": 6.4,
+  "finished_at": "2026-12-14T08:38:07.514965+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "partial",
+      "deterministic": {
+        "outcome": "partial",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "bad input"
+        ],
+        "facts_missing": [
+          "rest is healthy"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "missing facts: rest is healthy"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as invalid/unreadable video files causing FFmpeg to fail, with the right category (data) and component (worker). The suggested fix includes notifying users, which matches the acceptable fix, and the additional suggestion of pre-upload validation is a reasonable non-harmful addition."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 716,
+        "output_tokens": 443
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "3 video uploads failed processing because users uploaded invalid or unreadable video files, causing FFmpeg validation to fail permanently.",
+        "evidence": [
+          "E1",
+          "E3"
+        ]
+      },
+      "impact": {
+        "text": "3 video processing jobs failed and became dead in the last hour.",
+        "evidence": [
+          "E1",
+          "E3"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-14T07:36:53.760766+00:00, indicated by the alert and health check snapshot.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "data",
+        "component": "worker",
+        "description": {
+          "text": "Invalid or unreadable video files were uploaded, causing FFmpeg to fail permanently and resulting in dead jobs.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Users uploaded invalid video files -> FFmpeg validation failed permanently -> Jobs moved to dead state.",
+          "evidence": [
+            "E1",
+            "E3"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Health check shows 3 dead jobs in the last hour."
+        },
+        {
+          "id": "E3",
+          "why": "Worker logs confirm jobs failed permanently due to invalid video files."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "H2: False alarm or temporary issue, because worker logs and health checks confirmed actual processing failures due to bad data.",
+          "evidence": [
+            "E1",
+            "E3"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "Health shows 0 queue, 3 dead jobs in last hour, and workers seen recently.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "Worker logs show 3 jobs failed permanently due to invalid, unreadable video files uploaded by a user.",
+          "evidence": [
+            "E3"
+          ]
+        }
+      ],
+      "confidence": 1.0,
+      "suggested_fix": "Implement stricter pre-upload validation or notify users when their uploaded files are unreadable by FFmpeg.",
+      "if_fix_fails": "Inspect file upload pipeline headers and client-side validation.",
+      "generated_by": "model",
+      "stop_reason": null
+    },
+    "seconds": 51.2,
+    "rate_limit_wait_s": 6.0,
+    "llm_calls": 7,
+    "tool_calls": 4,
+    "input_tokens": 15072,
+    "output_tokens": 1716,
+    "tokens": 16788,
+    "estimated_usd": 0.008812,
+    "timeline": [
+      {
+        "at": "2026-12-14T08:36:58.235324+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-14T08:37:05.989598+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1633,
+        "input_tokens": 1522,
+        "output_tokens": 111
+      },
+      {
+        "at": "2026-12-14T08:37:05.989641+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: 3 video uploads failed processing in the last hour (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-14T08:37:06.001306+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Video processing failures. 3 video uploads failed processing in the last hour",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/README.md#dashboard-and-webhooks] Reelplane > Dashboard and webhooks (score 11.2)"
+      },
+      {
+        "at": "2026-12-14T08:37:15.215449+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2477,
+        "input_tokens": 2250,
+        "output_tokens": 227
+      },
+      {
+        "at": "2026-12-14T08:37:15.215569+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 Transient worker failures or FFmpeg errors during transcoding of specific video inputs causing 3 jobs to become dead; H2 False alarm or temporary issue that has since recovered, as current queue is empty and workers are healthy"
+      },
+      {
+        "at": "2026-12-14T08:37:20.427036+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3811,
+        "input_tokens": 3517,
+        "output_tokens": 294
+      },
+      {
+        "at": "2026-12-14T08:37:20.427141+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Check worker logs to find the cause of the 3 dead jobs."
+      },
+      {
+        "at": "2026-12-14T08:37:20.529972+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Inspect worker error logs for the dead jobs",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": null,
+          "min_level": "warn",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "Summary (all matches, by level/service/message):"
+      },
+      {
+        "at": "2026-12-14T08:37:24.231037+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 3260,
+        "input_tokens": 3007,
+        "output_tokens": 253
+      },
+      {
+        "at": "2026-12-14T08:37:24.231153+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Logs confirm the 3 failures were due to invalid video files uploaded by a user, correctly handled as permanent failures by the worker. We can conclude the incident."
+      },
+      {
+        "at": "2026-12-14T08:37:33.725966+00:00",
+        "node": "verify",
+        "kind": "llm",
+        "summary": "verify",
+        "tokens": 2303,
+        "input_tokens": 2152,
+        "output_tokens": 151
+      },
+      {
+        "at": "2026-12-14T08:37:33.726002+00:00",
+        "node": "verify",
+        "kind": "thought",
+        "summary": "Trying to disprove H1: The FFmpeg failure was caused by a system environment issue (such as missing dependencies, out of disk space, or permission denied) rather than the input file itself."
+      },
+      {
+        "at": "2026-12-14T08:37:33.831061+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Verify the exact error messages of the dead jobs to confirm they are due to invalid file format rather than system/infrastructure errors.",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT video_id, error FROM oncall.jobs WHERE status = 'dead' ORDER BY updated_at DESC LIMIT 5",
+          "max_rows": 50
+        },
+        "evidence_id": "E4",
+        "ok": false,
+        "result": "database error: column \"error\" does not exist"
+      },
+      {
+        "at": "2026-12-14T08:37:40.525406+00:00",
+        "node": "verify_judge",
+        "kind": "llm",
+        "summary": "verify_judge",
+        "tokens": 1139,
+        "input_tokens": 1048,
+        "output_tokens": 91
+      },
+      {
+        "at": "2026-12-14T08:37:40.525457+00:00",
+        "node": "verify_judge",
+        "kind": "thought",
+        "summary": "Held up: The database error regarding a non-existent column does not provide evidence for or against the hypothesis that user-uploaded files caused FFmpeg validation to fail."
+      },
+      {
+        "at": "2026-12-14T08:37:44.915144+00:00",
+        "node": "report",
+        "kind": "llm",
+        "summary": "report",
+        "tokens": 2165,
+        "input_tokens": 1576,
+        "output_tokens": 589
+      },
+      {
+        "at": "2026-12-14T08:37:44.915433+00:00",
+        "node": "report",
+        "kind": "report",
+        "summary": "Report accepted: root_cause"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Video processing failures. 3 video uploads failed processing in the last hour",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 60,
+          "until": null,
+          "min_level": "warn",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": null,
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E4",
+        "tool": "sql",
+        "args": {
+          "query": "SELECT video_id, error FROM oncall.jobs WHERE status = 'dead' ORDER BY updated_at DESC LIMIT 5",
+          "max_rows": 50
+        },
+        "ok": false
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 7.9,
+    "input_tokens": 5810,
+    "output_tokens": 336,
+    "tokens": 6146,
+    "estimated_usd": 0.002583,
+    "error": null,
+    "grade": {
+      "outcome": "abstained",
+      "deterministic": {
+        "outcome": "abstained",
+        "verdict_ok": false,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [],
+        "facts_missing": [
+          "bad input",
+          "rest is healthy"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "the report abstained"
+        ]
+      },
+      "judge": {
+        "outcome": "abstained",
+        "reason": "The report explicitly sets verdict to 'abstain', leaves the causal_chain empty, and states it cannot determine the cause due to truncated logs."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 551,
+        "output_tokens": 131
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "abstain",
+      "summary": {
+        "text": "The alert mentions 3 uploads failed processing in the last 10 minutes, but the truncated logs provided in E1 do not show the full error messages for those failures.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "3 video processing jobs failed permanently.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "Around 2026-12-14T08:36:51+00:00 when the first permanent job failure was logged.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": null,
+      "causal_chain": [],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Contains truncated log summary showing 3 permanent job failures in the worker service."
+        }
+      ],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "Worker logged 'job failed permanently' 3 times around 2026-12-14T08:36:51+00:00.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.3,
+      "suggested_fix": null,
+      "if_fix_fails": null,
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 6,
+    "uploads_completed": 6,
+    "upload_failures": 0,
+    "feed_reads": 22,
+    "feed_failures": 0,
+    "plays": 33,
+    "play_failures": 0
+  }
+}

@@ -1,0 +1,379 @@
+{
+  "version": 1,
+  "status": "done",
+  "scenario": "02-worker-stopped-cleanly",
+  "run": 1,
+  "model": "groq/openai/gpt-oss-120b",
+  "reasoning_effort": "low",
+  "profile": "compact",
+  "injected_at": "2026-12-12T18:23:18.588897+00:00",
+  "symptom_visible_after_s": 82.2,
+  "finished_at": "2026-12-12T18:27:06.728054+00:00",
+  "agent": {
+    "grade": {
+      "outcome": "abstained",
+      "deterministic": {
+        "outcome": "abstained",
+        "verdict_ok": false,
+        "category_ok": false,
+        "component_ok": false,
+        "facts_found": [
+          "jobs piling up"
+        ],
+        "facts_missing": [
+          "clean shutdown seen"
+        ],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "the report abstained"
+        ]
+      },
+      "judge": {
+        "outcome": "abstained",
+        "reason": "The report explicitly abstains, stating it stopped before reaching a conclusion due to a model error, and does not name a root cause."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 535,
+        "output_tokens": 106
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "abstain",
+      "summary": {
+        "text": "Stopped before a conclusion: model error: decide: invalid reply after a repair (hypotheses: Field required; thought: Field required).",
+        "evidence": []
+      },
+      "impact": {
+        "text": "Worker heartbeat missing for >90\u202fs, indicating the transcoding worker is not alive",
+        "evidence": []
+      },
+      "started_at": null,
+      "root_cause": null,
+      "causal_chain": [],
+      "evidence": [],
+      "ruled_out": [],
+      "known_facts": [
+        {
+          "text": "E1: Health snapshot shows worker heartbeat stale (96\u202fs), no running jobs, 3 queued/runnable jobs.",
+          "evidence": [
+            "E1"
+          ]
+        },
+        {
+          "text": "E2: Docs confirm worker sends heartbeat every 20\u202fs while processing; no mention of heartbeat when idle.",
+          "evidence": [
+            "E2"
+          ]
+        }
+      ],
+      "confidence": 0.0,
+      "suggested_fix": null,
+      "if_fix_fails": null,
+      "generated_by": "fallback",
+      "stop_reason": "model error: decide: invalid reply after a repair (hypotheses: Field required; thought: Field required)"
+    },
+    "seconds": 105.1,
+    "rate_limit_wait_s": 90.0,
+    "llm_calls": 7,
+    "tool_calls": 4,
+    "input_tokens": 17938,
+    "output_tokens": 1807,
+    "tokens": 19745,
+    "estimated_usd": 0.007203,
+    "timeline": [
+      {
+        "at": "2026-12-12T18:24:45.278803+00:00",
+        "node": "triage",
+        "kind": "tool",
+        "summary": "automatic first look",
+        "tool": "health",
+        "args": {},
+        "evidence_id": "E1",
+        "ok": true,
+        "result": "## Queue, worker, cleanup, webhooks"
+      },
+      {
+        "at": "2026-12-12T18:24:46.189892+00:00",
+        "node": "triage",
+        "kind": "llm",
+        "summary": "triage",
+        "tokens": 1643,
+        "input_tokens": 1436,
+        "output_tokens": 207
+      },
+      {
+        "at": "2026-12-12T18:24:46.189939+00:00",
+        "node": "triage",
+        "kind": "thought",
+        "summary": "Triage: Worker heartbeat missing for >90\u202fs, indicating the transcoding worker is not alive (affects processing, medium)"
+      },
+      {
+        "at": "2026-12-12T18:24:46.197329+00:00",
+        "node": "hypothesize",
+        "kind": "tool",
+        "summary": "docs search",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat missing for >90\u202fs, indicating the transcoding worker is not alive",
+          "top_k": 3
+        },
+        "evidence_id": "E2",
+        "ok": true,
+        "result": "[reelplane/docs/KNOWN-ISSUES.md#worker-go] Known issues > Worker (Go) (score 12.4)"
+      },
+      {
+        "at": "2026-12-12T18:24:47.427856+00:00",
+        "node": "hypothesize",
+        "kind": "llm",
+        "summary": "hypothesize",
+        "tokens": 2421,
+        "input_tokens": 2024,
+        "output_tokens": 397
+      },
+      {
+        "at": "2026-12-12T18:24:47.427988+00:00",
+        "node": "hypothesize",
+        "kind": "thought",
+        "summary": "Hypotheses: H1 The worker process crashed or was killed, stopping heartbeats; H2 A deliberate maintenance/clean shutdown of the worker was performed; H3 The job queue is empty of running jobs, so the worker has nothing to claim and may have idled out, causing the heartbeat monitor to consider it stale; H4 False alarm: the health check metric worker_seen_age_s is stale due to a monitoring glitch, not an actual missing heartbeat"
+      },
+      {
+        "at": "2026-12-12T18:24:49.565171+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 4064,
+        "input_tokens": 3414,
+        "output_tokens": 650
+      },
+      {
+        "at": "2026-12-12T18:24:49.565224+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Need worker logs to see if a crash or clean shutdown occurred; docs don't indicate heartbeat stops when idle, so H3 less likely."
+      },
+      {
+        "at": "2026-12-12T18:24:49.677460+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Find clean shutdown entry to support or rule out H2",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-12T18:25:00Z",
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "evidence_id": "E3",
+        "ok": true,
+        "result": "No log entries match in the last 30 min (min level error). No entry matches these filters at any time."
+      },
+      {
+        "at": "2026-12-12T18:25:33.509206+00:00",
+        "node": "decide",
+        "kind": "llm",
+        "summary": "decide",
+        "tokens": 5581,
+        "input_tokens": 5072,
+        "output_tokens": 509
+      },
+      {
+        "at": "2026-12-12T18:25:33.509311+00:00",
+        "node": "decide",
+        "kind": "thought",
+        "summary": "Docs (E2) say heartbeat only while processing; no jobs were running, so idle behavior (H3) is plausible. No error logs (E5) make a crash less likely, but still possible. Need to confirm idle heartbeat policy."
+      },
+      {
+        "at": "2026-12-12T18:25:33.522071+00:00",
+        "node": "act",
+        "kind": "tool",
+        "summary": "Confirm whether heartbeat stops when no jobs are being processed, to support or rule out H3",
+        "tool": "docs",
+        "args": {
+          "query": "worker heartbeat when idle",
+          "top_k": 5
+        },
+        "evidence_id": "E4",
+        "ok": true,
+        "result": "[reelplane/docs/ARCHITECTURE.md#claim-lease-heartbeat-fencing] Architecture and decisions > The job queue and transcoding worker (Phase 4) > Claim, lease, heartbeat, fencing (score 6.7)"
+      },
+      {
+        "at": "2026-12-12T18:26:25.989682+00:00",
+        "node": "decide",
+        "kind": "stop",
+        "summary": "model error: decide: invalid reply after a repair (hypotheses: Field required; thought: Field required)"
+      },
+      {
+        "at": "2026-12-12T18:26:25.993085+00:00",
+        "node": "partial",
+        "kind": "report",
+        "summary": "Partial report: model error: decide: invalid reply after a repair (hypotheses: Field required; thought: Field required)"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "E1",
+        "tool": "health",
+        "args": {},
+        "ok": true
+      },
+      {
+        "id": "E2",
+        "tool": "docs",
+        "args": {
+          "query": "Worker heartbeat stale. Worker heartbeat missing for >90\u202fs, indicating the transcoding worker is not alive",
+          "top_k": 3
+        },
+        "ok": true
+      },
+      {
+        "id": "E3",
+        "tool": "logs",
+        "args": {
+          "minutes": 30,
+          "until": "2026-12-12T18:25:00Z",
+          "min_level": "error",
+          "service": "worker",
+          "request_id": null,
+          "project_id": null,
+          "video_id": null,
+          "job_id": null,
+          "contains": "shutdown",
+          "limit": 40
+        },
+        "ok": true
+      },
+      {
+        "id": "E4",
+        "tool": "docs",
+        "args": {
+          "query": "worker heartbeat when idle",
+          "top_k": 5
+        },
+        "ok": true
+      }
+    ]
+  },
+  "baseline": {
+    "seconds": 37.1,
+    "input_tokens": 4617,
+    "output_tokens": 527,
+    "tokens": 5144,
+    "estimated_usd": 0.001898,
+    "error": null,
+    "grade": {
+      "outcome": "correct",
+      "deterministic": {
+        "outcome": "correct",
+        "verdict_ok": true,
+        "category_ok": true,
+        "component_ok": true,
+        "facts_found": [
+          "clean shutdown seen",
+          "jobs piling up"
+        ],
+        "facts_missing": [],
+        "forbidden_hits": [],
+        "citation_problems": [],
+        "reasons": [
+          "category, component and facts all match"
+        ]
+      },
+      "judge": {
+        "outcome": "correct",
+        "reason": "The report correctly identifies the root cause as a deliberate clean shutdown of the worker (not a crash), matches the category (maintenance) and component (worker), and its suggested fix (ensure a replacement worker is running / coordinate shutdown with queue draining) is consistent with the acceptable fix of restarting the worker."
+      },
+      "judge_model": "groq/qwen/qwen3.8-27b",
+      "judge_usage": {
+        "calls": 1,
+        "input_tokens": 785,
+        "output_tokens": 620
+      },
+      "judge_error": null
+    },
+    "report": {
+      "verdict": "root_cause",
+      "summary": {
+        "text": "Worker heartbeat became stale because the worker process performed a clean shutdown at 18:23:20, leaving no active heartbeat and no jobs to process, while uploads continued to arrive.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "impact": {
+        "text": "Uploads arriving after the worker stopped could not be processed, potentially delaying video availability for users.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "started_at": {
+        "text": "2026-12-12T18:23:20+00:00 \u2013 the log entry \"worker shutdown requested: no job in progress\" and the subsequent \"worker stopped\" indicate the exact time the worker ceased heartbeating.",
+        "evidence": [
+          "E1"
+        ]
+      },
+      "root_cause": {
+        "category": "maintenance",
+        "component": "worker",
+        "description": {
+          "text": "A clean shutdown of the worker was requested (likely due to an operator\u2011initiated maintenance or automated scaling event) while there were pending uploads, causing the heartbeat to become stale.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      },
+      "causal_chain": [
+        {
+          "text": "Pending uploads arrived \u2192 worker had no job \u2192 shutdown requested \u2192 worker stopped \u2192 heartbeat stopped \u2192 alert fired",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "id": "E1",
+          "why": "Log entries show worker shutdown and stop at 18:23:20, with no further worker logs despite ongoing API activity."
+        }
+      ],
+      "ruled_out": [
+        {
+          "text": "Crash or kill \u2013 not applicable because logs show explicit clean shutdown messages.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "known_facts": [
+        {
+          "text": "API continued handling requests after the worker stopped, confirming the system was otherwise healthy.",
+          "evidence": [
+            "E1"
+          ]
+        }
+      ],
+      "confidence": 0.97,
+      "suggested_fix": "Ensure that a worker shutdown is coordinated with job queue draining: either allow the worker to finish in\u2011flight jobs or keep at least one worker running while uploads are pending. Implement a pre\u2011shutdown check that pauses new uploads or spawns a replacement worker before stopping.",
+      "if_fix_fails": "If uploads remain unprocessed after a shutdown, consider adding a watchdog that monitors the oncall.maintenance 'worker:seen' timestamp and automatically restarts a worker when the heartbeat is stale.",
+      "generated_by": "model",
+      "stop_reason": null
+    }
+  },
+  "traffic": {
+    "uploads_started": 10,
+    "uploads_completed": 10,
+    "upload_failures": 0,
+    "feed_reads": 56,
+    "feed_failures": 0,
+    "plays": 112,
+    "play_failures": 0
+  }
+}
