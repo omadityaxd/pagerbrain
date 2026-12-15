@@ -11,22 +11,20 @@
   "finished_at": "2026-12-14T08:38:07.514965+00:00",
   "agent": {
     "grade": {
-      "outcome": "partial",
+      "outcome": "correct",
       "deterministic": {
-        "outcome": "partial",
+        "outcome": "correct",
         "verdict_ok": true,
         "category_ok": true,
         "component_ok": true,
         "facts_found": [
           "bad input"
         ],
-        "facts_missing": [
-          "rest is healthy"
-        ],
+        "facts_missing": [],
         "forbidden_hits": [],
         "citation_problems": [],
         "reasons": [
-          "missing facts: rest is healthy"
+          "category, component and facts all match"
         ]
       },
       "judge": {
@@ -39,7 +37,27 @@
         "input_tokens": 716,
         "output_tokens": 443
       },
-      "judge_error": null
+      "judge_error": null,
+      "before_regrade": {
+        "outcome": "partial",
+        "deterministic": {
+          "outcome": "partial",
+          "verdict_ok": true,
+          "category_ok": true,
+          "component_ok": true,
+          "facts_found": [
+            "bad input"
+          ],
+          "facts_missing": [
+            "rest is healthy"
+          ],
+          "forbidden_hits": [],
+          "citation_problems": [],
+          "reasons": [
+            "missing facts: rest is healthy"
+          ]
+        }
+      }
     },
     "report": {
       "verdict": "root_cause",
@@ -357,8 +375,7 @@
         "component_ok": false,
         "facts_found": [],
         "facts_missing": [
-          "bad input",
-          "rest is healthy"
+          "bad input"
         ],
         "forbidden_hits": [],
         "citation_problems": [],
@@ -376,7 +393,26 @@
         "input_tokens": 551,
         "output_tokens": 131
       },
-      "judge_error": null
+      "judge_error": null,
+      "before_regrade": {
+        "outcome": "abstained",
+        "deterministic": {
+          "outcome": "abstained",
+          "verdict_ok": false,
+          "category_ok": false,
+          "component_ok": false,
+          "facts_found": [],
+          "facts_missing": [
+            "bad input",
+            "rest is healthy"
+          ],
+          "forbidden_hits": [],
+          "citation_problems": [],
+          "reasons": [
+            "the report abstained"
+          ]
+        }
+      }
     },
     "report": {
       "verdict": "abstain",
