@@ -143,7 +143,7 @@ def process_env(extra: dict[str, str]) -> dict[str, str]:
     return {**base, **extra}
 
 
-def lab_settings(base: Settings, reader_password: str) -> Settings:
+def lab_settings(base: Settings, reader_password: str, publishable_key: str = "") -> Settings:
     """`base` pointed at the lab: the agent's tools read the lab, never anything else."""
     settings = base.model_copy(
         update={
@@ -152,6 +152,7 @@ def lab_settings(base: Settings, reader_password: str) -> Settings:
             "reelplane_local_storage_url": storage_url(),
             "reelplane_api_url": api_url(),
             "reelplane_storage_public_url": storage_public_url(),
+            "reelplane_publishable_key": SecretStr(publishable_key),
         }
     )
     assert_local(

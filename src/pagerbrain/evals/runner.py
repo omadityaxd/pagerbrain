@@ -17,17 +17,19 @@ the next one works while it waits for its quota.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
 import time
 import traceback
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from pagerbrain.agent import AGENT_VERSION
 from pagerbrain.agent.budget import Budget, MemoryDailyUsage
 from pagerbrain.agent.graph import PROFILES, Deps
 from pagerbrain.agent.run import Investigator, Outcome
@@ -45,7 +47,7 @@ from pagerbrain.lab.stack import Lab
 from pagerbrain.lab.traffic import Background, Traffic
 from pagerbrain.llm import build_chat_model
 from pagerbrain.llm.base import ChatModel
-from pagerbrain.tools import build_tools
+from pagerbrain.tools import build_baseline_tools, build_tools
 
 log = logging.getLogger("pagerbrain.evals")
 
@@ -135,8 +137,7 @@ class EvalRunner:
         self.spec = spec
         self.say = say
         self.sleep = sleep
-        base = settings.model_copy(update={"llm_reasoning_effort": spec.reasoning_effort})
-        self.settings = lab_env.lab_settings(base, lab.state.reader_password)
+        self._base = settings.model_copy(update={"llm_reasoning_effort": spec.reasoning_effort})
         self.model: ChatModel = build_chat_model(self.settings, spec.provider, spec.model)
         self.judge_model: ChatModel | None = (
             build_chat_model(self.settings, spec.judge_provider, spec.judge_model)
@@ -147,7 +148,14 @@ class EvalRunner:
         if self.judge_model is not None and self.judge_model.name == self.model.name:
             raise ValueError(f"{self.model.name} cannot judge its own reports: pick another judge")
         self._failures: dict[Path, int] = {}
-        self.folder = results_root / slug(self.model.name) / f"{spec.profile}{effort}"
+        profile = f"{spec.profile}{effort}-{AGENT_VERSION}"  # v1 runs have no version suffix
+        self.folder = results_root / slug(self.model.name) / profile
+
+    @property
+    def settings(self) -> Settings:
+        """Pointed at the lab as it is now: every reset creates a new publishable key."""
+        state = self.lab.state
+        return lab_env.lab_settings(self._base, state.reader_password, state.publishable_key)
 
     # --- the loop ---------------------------------------------------------------------------
     def result_path(self, scenario: Scenario, n: int) -> Path:
@@ -233,8 +241,10 @@ class EvalRunner:
         except Exception:
             self.say(f"[warn] revert of {scenario.name} failed:\n{traceback.format_exc()}")
 
-    def run_once(self, scenario: Scenario, n: int) -> dict[str, Any]:
-        self.say(f"[run] {scenario.name} run {n} with {self.model.name}")
+    @contextlib.contextmanager
+    def _incident(self, scenario: Scenario) -> Iterator[tuple[datetime, float, Faults]]:
+        """The lab reset and broken, with traffic flowing, from the moment the symptom shows.
+        Reverted at the end whatever happens."""
         self.lab.reset()
         faults = self._faults()
         self._warm_up(scenario, faults)
@@ -252,15 +262,28 @@ class EvalRunner:
                 upload_every_s=plan.upload_every_s,
                 title=plan.upload_title,
             ):
-                symptom_after = self._wait_for_symptom(scenario, injected_at)
-                agent, base = self._investigate(scenario)
+                yield injected_at, self._wait_for_symptom(scenario, injected_at), faults
         finally:
             self._revert(scenario, faults)
             self.lab.state.active_fault = ""
             self.lab.save()
+
+    def run_once(self, scenario: Scenario, n: int) -> dict[str, Any]:
+        self.say(f"[run] {scenario.name} run {n} with {self.model.name}")
+        with self._incident(scenario) as (injected_at, symptom_after, faults):
+            agent, base = self._investigate(scenario)
         return self._result(
             scenario, n, injected_at, symptom_after, agent, base, asdict(faults.traffic.stats)
         )
+
+    def check(self, scenario: Scenario) -> str:
+        """Does the fault show its symptom? No model is called, and nothing about what an
+        investigation would find is printed, so held-out scenarios can be checked too."""
+        try:
+            with self._incident(scenario) as (_, symptom_after, _faults):
+                return f"ok: symptom after {symptom_after:.0f} s"
+        except SetupFailed as failed:
+            return f"FAILED: {failed}"
 
     def _warm_up(self, scenario: Scenario, faults: Faults) -> None:
         ids = [
@@ -381,7 +404,7 @@ class EvalRunner:
     def _baseline(self, scenario: Scenario, alert: Alert) -> dict[str, Any]:
         result = baseline_mod.run_baseline(
             self.model,
-            build_tools(self.settings),
+            build_baseline_tools(self.settings),
             alert,
             now=datetime.now(UTC).isoformat(timespec="seconds"),
         )
@@ -425,6 +448,8 @@ class EvalRunner:
             "status": "done",
             "scenario": scenario.name,
             "run": n,
+            "agent_version": AGENT_VERSION,
+            "holdout": scenario.holdout,
             "model": self.model.name,
             "reasoning_effort": self.spec.reasoning_effort,
             "profile": self.spec.profile,

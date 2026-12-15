@@ -7,18 +7,25 @@ import pytest
 from pydantic import ValidationError
 
 from pagerbrain.config import Settings
-from pagerbrain.tools import build_toolbox
+from pagerbrain.tools import build_baseline_tools, build_toolbox
 from pagerbrain.tools.db import connection_kwargs
 from pagerbrain.tools.logs import LogsArgs
 
 
-def test_the_toolbox_has_all_six_tools(make_settings: Callable[..., Settings]) -> None:
+def test_the_toolbox_has_all_seven_tools(make_settings: Callable[..., Settings]) -> None:
     box = build_toolbox(make_settings(reelplane_dir=Path("/nonexistent")))
 
-    assert box.names == ["sql", "logs", "metrics", "health", "git", "docs"]
+    assert box.names == ["sql", "logs", "metrics", "health", "config", "git", "docs"]
     unconfigured = box.call("sql", {"query": "select 1"})
     assert not unconfigured.ok
     assert "REELPLANE_READER_DATABASE_URL is not set" in unconfigured.content
+
+
+def test_the_baseline_keeps_its_plain_log_tool(make_settings: Callable[..., Settings]) -> None:
+    (logs,) = build_baseline_tools(make_settings())
+
+    assert logs.name == "logs"
+    assert not logs._telemetry  # type: ignore[attr-defined]
 
 
 def test_local_databases_connect_as_given() -> None:

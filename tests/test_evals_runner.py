@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from pagerbrain.agent import AGENT_VERSION
 from pagerbrain.agent.run import Outcome
 from pagerbrain.agent.schemas import Alert
 from pagerbrain.config import LlmProvider, Settings
@@ -16,6 +19,7 @@ from pagerbrain.evals.awake import SuspendWatch
 from pagerbrain.evals.baseline import run_baseline
 from pagerbrain.evals.judge import judge, judge_messages
 from pagerbrain.evals.prices import estimate_usd
+from pagerbrain.evals.regrade import regrade_results
 from pagerbrain.evals.report import write_report
 from pagerbrain.evals.runner import (
     EvalRunner,
@@ -346,3 +350,68 @@ def test_an_agent_result_carries_tokens_cost_and_grade(tmp_path: Path) -> None:
     assert result["grade"]["outcome"] == "correct"
     assert result["evidence"] == [{"id": "E1", "tool": "logs", "args": {}, "ok": True}]
     json.dumps(result)
+
+
+# --- v2: versions, held-out scenarios, regrading ----------------------------------------------
+
+
+def test_each_agent_version_has_its_own_folder_and_settings_follow_the_lab(tmp_path: Path) -> None:
+    runner = StubRunner(tmp_path, [])
+    assert runner.folder.name.endswith(f"-{AGENT_VERSION}")
+    runner.lab.state.publishable_key = "rp_pk_after_reset"
+    key = runner.settings.reelplane_publishable_key
+    assert key is not None
+    assert key.get_secret_value() == "rp_pk_after_reset"
+
+
+def test_held_out_results_are_reported_apart(tmp_path: Path) -> None:
+    for name, holdout in (("s1", False), ("s11", True)):
+        path = tmp_path / "groq_m" / "compact-v2" / name / "run-1.json"
+        path.parent.mkdir(parents=True)
+        run = {**_run(name, 1, "correct", "wrong", 1000), "holdout": holdout}
+        path.write_text(json.dumps(run), encoding="utf-8")
+    text = write_report(tmp_path)
+    assert "## groq/m (compact-v2)" in text
+    assert "held-out scenarios" in text
+    assert text.count("\n## ") + text.startswith("## ") == 2
+
+
+def test_regrading_treats_both_sides_alike_and_keeps_the_old_grade(tmp_path: Path) -> None:
+    scenario = "02-worker-stopped-cleanly"
+    run = _run(scenario, 1, "correct", "wrong", 1000)
+    run["agent"]["evidence"] = [{"id": "E1", "ok": True}]
+    run["baseline"]["grade"]["judge"] = None
+    path = tmp_path / "groq_m" / "compact" / scenario / "run-1.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(run), encoding="utf-8")
+
+    lines = regrade_results(tmp_path, SCENARIOS)
+
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    where = f"groq_m/compact/{scenario} run 1"
+    assert lines == [f"{where}, agent: correct -> correct", f"{where}, baseline: wrong -> correct"]
+    for side, old in (("agent", "correct"), ("baseline", "wrong")):
+        assert saved[side]["grade"]["outcome"] == "correct"
+        assert saved[side]["grade"]["before_regrade"]["outcome"] == old
+    assert regrade_results(tmp_path, SCENARIOS) == []
+
+
+def test_a_check_reports_the_symptom_without_any_model(tmp_path: Path) -> None:
+    scenario = load_scenario(SCENARIOS / "09-no-fault")
+    runner = StubRunner(tmp_path, [])
+    runner.model = ScriptedModel({})
+
+    @contextlib.contextmanager
+    def incident(_scenario: Any) -> Iterator[Any]:
+        yield None, 12.0, None
+
+    runner._incident = incident  # type: ignore[method-assign, assignment]
+    assert runner.check(scenario) == "ok: symptom after 12 s"
+
+    @contextlib.contextmanager
+    def never(_scenario: Any) -> Iterator[Any]:
+        raise SetupFailed("no symptom")
+        yield
+
+    runner._incident = never  # type: ignore[method-assign, assignment]
+    assert runner.check(scenario) == "FAILED: no symptom"

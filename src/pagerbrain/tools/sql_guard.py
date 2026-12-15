@@ -27,6 +27,13 @@ ONCALL_SCHEMA = "oncall"
 # Read-only catalog views worth having (e.g. "was an index dropped?").
 ALLOWED_CATALOG = frozenset({"pg_indexes", "pg_stat_user_tables", "pg_stat_user_indexes"})
 
+# Asked for often, refused always: they show other sessions' query text. The safe view instead.
+_SESSION_CATALOG = frozenset({"pg_stat_activity", "pg_locks"})
+_SESSION_HINT = (
+    ". For sessions and locks read oncall.connections: one row per application_name and state, "
+    "with connections, waiting_on_lock, oldest_transaction_age_s and max_connections"
+)
+
 _WRITE_NODES: tuple[type[exp.Expression], ...] = (
     exp.Insert,
     exp.Update,
@@ -107,6 +114,7 @@ def _check_relation(table: exp.Table, cte_names: set[str]) -> None:
     raise ToolError(
         f"refused: {table.sql(dialect='postgres')} is outside the oncall schema "
         f"(readable: oncall.* views, {', '.join(sorted(ALLOWED_CATALOG))})"
+        + (_SESSION_HINT if name in _SESSION_CATALOG else "")
     )
 
 

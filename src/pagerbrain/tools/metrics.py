@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from pagerbrain.tools.base import Tool
 from pagerbrain.tools.db import ReaderDatabase, format_table
+from pagerbrain.tools.telemetry import telemetry_line
 
 Metric = Literal["uploads", "jobs", "playback", "requests"]
 
@@ -50,6 +51,9 @@ class MetricsTool(Tool[MetricsArgs]):
         self._db = db
 
     def run(self, args: MetricsArgs) -> str:
+        return f"{telemetry_line(self._db)}\n\n{self._read(args)}"
+
+    def _read(self, args: MetricsArgs) -> str:
         params: list[object] = [args.minutes]
         where: sql.Composable = sql.SQL("bucket >= now() - make_interval(mins => %s)")
         if args.metric == "requests" and args.route:

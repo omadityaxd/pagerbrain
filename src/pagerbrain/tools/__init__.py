@@ -6,6 +6,7 @@ from typing import Any
 
 from pagerbrain.config import Settings
 from pagerbrain.tools.base import Tool, Toolbox, ToolError
+from pagerbrain.tools.config import ConfigTool
 from pagerbrain.tools.db import ReaderDatabase
 from pagerbrain.tools.docs import DocsTool, load_corpus
 from pagerbrain.tools.evidence import Evidence, EvidenceLedger
@@ -21,24 +22,38 @@ __all__ = [
     "Tool",
     "ToolError",
     "Toolbox",
+    "build_baseline_tools",
     "build_toolbox",
     "build_tools",
 ]
 
 
 def build_tools(settings: Settings) -> list[Tool[Any]]:
-    """All six tools, wired from settings."""
+    """All seven tools, wired from settings."""
     db = ReaderDatabase(settings.reelplane_reader_database_url)
     return [
         SqlTool(db),
         LogsTool(db),
         MetricsTool(db),
         HealthTool(db, settings.reelplane_api_url, settings.reelplane_storage_public_url),
+        ConfigTool(
+            db,
+            settings.reelplane_api_url,
+            settings.reelplane_storage_public_url,
+            settings.reelplane_publishable_key,
+            settings.reelplane_dir,
+        ),
         GitTool(settings.reelplane_dir),
         DocsTool(load_corpus(settings.reelplane_dir)),
     ]
 
 
+def build_baseline_tools(settings: Settings) -> list[Tool[Any]]:
+    """What the eval's baseline gets: log entries, nothing about telemetry or the database."""
+    db = ReaderDatabase(settings.reelplane_reader_database_url)
+    return [LogsTool(db, telemetry=False)]
+
+
 def build_toolbox(settings: Settings, ledger: EvidenceLedger | None = None) -> Toolbox:
-    """All six tools, recording into `ledger` (a new one if omitted)."""
+    """All seven tools, recording into `ledger` (a new one if omitted)."""
     return Toolbox(build_tools(settings), ledger)

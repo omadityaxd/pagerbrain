@@ -93,7 +93,20 @@ class Hypothesis(_Strict):
     status: Literal["open", "supported", "ruled_out"] = "open"
     rank: int = Field(ge=1, le=20)
     test: str = Field(default="", max_length=300, description="what would confirm or rule it out")
-    evidence: list[str] = Field(default_factory=list)
+    # What kind of change it blames: both kinds must be tested before a conclusion.
+    angle: Literal["config_change", "dependency", "other"] = "other"
+    evidence: list[str] = Field(default_factory=list, description="evidence for it")
+    against: list[str] = Field(default_factory=list, description="evidence against it")
+
+    @property
+    def tested(self) -> bool:
+        """Settled either way, with evidence to show for it."""
+        return self.status != "open" and bool(self.evidence or self.against)
+
+    @field_validator("angle", mode="before")
+    @classmethod
+    def _known_angle(cls, value: object) -> object:
+        return value if value in ("config_change", "dependency") else "other"
 
     @field_validator("category", "component", mode="before")
     @classmethod
@@ -104,7 +117,7 @@ class Hypothesis(_Strict):
         text = str(value).strip().lower().replace("-", "_").replace(" ", "_")
         return text if text in {e.value for e in enum} else "unknown"
 
-    @field_validator("evidence")
+    @field_validator("evidence", "against")
     @classmethod
     def _ids(cls, value: list[str]) -> list[str]:
         return [v for v in value if EVIDENCE_ID.fullmatch(v)]

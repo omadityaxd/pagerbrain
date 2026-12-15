@@ -1,4 +1,5 @@
-"""Summarise saved results: one table per model (and token profile), never mixed.
+"""Summarise saved results: one table per model, token profile, agent version, and tuned or
+held-out scenarios, never mixed.
 
 Every number in a table comes from runs of that one model. Means are shown with their spread
 (standard deviation over runs; "±0" with one run means "not measured", not "no spread").
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 OUTCOMES = ("correct", "partial", "wrong", "abstained")
+HOLDOUT_LABEL = ", held-out scenarios"
 
 
 def load_results(root: Path) -> dict[str, list[dict[str, Any]]]:
@@ -21,6 +23,8 @@ def load_results(root: Path) -> dict[str, list[dict[str, Any]]]:
     for path in sorted(root.glob("*/*/*/run-*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         group = f"{path.parts[-4]}/{path.parts[-3]}"
+        if data.get("holdout"):
+            group += HOLDOUT_LABEL
         data["_path"] = str(path)
         groups[group].append(data)
     return dict(groups)

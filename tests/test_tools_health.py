@@ -24,6 +24,9 @@ class FakeDatabase(ReaderDatabase):
         params: Sequence[Any] | None = None,
         max_rows: int = 50,
     ) -> QueryResult:
+        if "sum(connections)" in str(sql):
+            view = "pressure"
+            return self._answer(view)
         for view, answer in self.answers.items():
             if f"oncall.{view}" in str(sql):
                 if isinstance(answer, Exception):
@@ -31,12 +34,20 @@ class FakeDatabase(ReaderDatabase):
                 return answer
         return QueryResult([], [], truncated=False)
 
+    def _answer(self, view: str) -> QueryResult:
+        answer = self.answers.get(view, QueryResult([], [], truncated=False))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
 
 HEALTHY = {
     "health_now": QueryResult(
         ["queued_jobs", "worker_seen_age_s", "last_cleanup_at"], [(0, 4, None)], truncated=False
     ),
     "connections": QueryResult(["application", "n"], [("reelplane-worker", 3)], truncated=False),
+    "pressure": QueryResult(["used", "max", "waiting"], [(9, 100, 0)], truncated=False),
+    "logs": QueryResult(["service", "age", "a", "b"], [("api", 3, 40, 38)], truncated=False),
     "metrics_requests_5m": QueryResult(
         ["route", "requests", "status_5xx"], [("/v1/videos", 10, 2)], truncated=False
     ),
@@ -67,6 +78,7 @@ def test_a_healthy_snapshot_has_every_section() -> None:
     assert "last_cleanup_at: never/none" in out
     assert "reelplane-worker | 3" in out
     assert "/v1/videos | 10 | 2" in out
+    assert "api 3 s ago (40 in the last 5 min, 38 in the 5 before). Entries are arriving." in out
     assert "GET http://api.test/v1/health -> 200" in out
     assert (
         "HEAD http://storage.test/reelplane/v/clip/master.m3u8 (playlist of video vid-1) -> 200"

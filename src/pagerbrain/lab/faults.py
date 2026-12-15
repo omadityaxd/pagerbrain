@@ -87,6 +87,13 @@ class Faults:
         """`docker kill` with SIGKILL: what a crash or an OOM kill looks like from outside."""
         self.lab.docker("kill", "--signal", "KILL", self.lab.container(service))
 
+    def pause(self, service: str) -> None:
+        """`docker pause`: the process is frozen. It doesn't exit; its connections stay open."""
+        self.lab.docker("pause", self.lab.container(service))
+
+    def unpause(self, service: str) -> None:
+        self.lab.docker("unpause", self.lab.container(service), check=False)
+
     def start(self, service: str) -> None:
         self.lab.compose("up", "-d", "--no-deps", service)
 
@@ -179,6 +186,14 @@ class Faults:
     def restore_storage(self) -> None:
         """Reelplane's own init script: the bucket, its CORS rules and public-read policy."""
         self.lab.script("init-storage.ts")
+
+    # --- traffic ----------------------------------------------------------------------------
+    def flood_feed(self, per_second: float) -> None:
+        """A runaway client: reads the feed at this rate until `stop_flood`."""
+        self.traffic.start_flood(per_second)
+
+    def stop_flood(self) -> None:
+        self.traffic.stop_flood()
 
     # --- uploads ----------------------------------------------------------------------------
     def upload(

@@ -22,6 +22,7 @@ class Budget:
     max_seconds: float = 900.0
     daily_tokens: int = 600_000
     max_verify_rounds: int = 2
+    max_gap_rounds: int = 2
     max_report_attempts: int = 3
     max_consecutive_tool_failures: int = 3
 

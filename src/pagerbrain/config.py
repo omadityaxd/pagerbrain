@@ -61,6 +61,8 @@ class Settings(BaseSettings):
     reelplane_reader_database_url: SecretStr | None = None
     reelplane_api_url: str = DEFAULT_REELPLANE_API
     reelplane_storage_public_url: str = DEFAULT_REELPLANE_STORAGE_PUBLIC
+    # A publishable key (rp_pk_..., public by design): one feed read shows the limit in force.
+    reelplane_publishable_key: SecretStr | None = None
 
     # --- The agent's own database (incidents, investigations, checkpoints, eval runs) ---------
     pagerbrain_database_url: SecretStr | None = None

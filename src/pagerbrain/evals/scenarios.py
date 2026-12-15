@@ -34,6 +34,8 @@ class Fact(_Strict):
 
     name: str
     pattern: str
+    # False: recorded when found, but a report that leaves it out can still be correct.
+    required: bool = True
 
     @field_validator("pattern")
     @classmethod
@@ -82,6 +84,8 @@ class Scenario(_Strict):
     title: str
     description: str
     tags: list[str] = Field(default_factory=list)
+    # Never used while changing the agent: run only for a final evaluation (docs/EVALS.md).
+    holdout: bool = False
     alert: Alert
     traffic: TrafficPlan = TrafficPlan()
     ready: Ready = Ready()
@@ -107,8 +111,17 @@ def load_scenario(folder: Path) -> Scenario:
     return Scenario.model_validate({"name": folder.name, "folder": folder, **data})
 
 
-def load_scenarios(root: Path, names: list[str] | None = None) -> list[Scenario]:
-    """Every scenario under `root` (sorted), or just `names` in the given order."""
-    if names:
-        return [load_scenario(root / name) for name in names]
-    return [load_scenario(p.parent) for p in sorted(root.glob("*/scenario.toml"))]
+def load_scenarios(
+    root: Path, names: list[str] | None = None, *, holdout: bool = False
+) -> list[Scenario]:
+    """The tuning scenarios (sorted), or the held-out ones, or just `names` in the given order.
+    Naming a held-out scenario without asking for the held-out set is an error."""
+    if not names:
+        found = [load_scenario(p.parent) for p in sorted(root.glob("*/scenario.toml"))]
+        return [s for s in found if s.holdout == holdout]
+    chosen = [load_scenario(root / name) for name in names]
+    wrong = [s.name for s in chosen if s.holdout != holdout]
+    if wrong:
+        kind = "not held out" if holdout else "held out: for the final evaluation only"
+        raise ValueError(f"{', '.join(wrong)}: {kind}")
+    return chosen

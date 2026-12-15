@@ -6,9 +6,10 @@ import argparse
 from pathlib import Path
 
 from pagerbrain.config import LlmProvider, Settings
+from pagerbrain.evals.regrade import regrade_results
 from pagerbrain.evals.report import write_report
 from pagerbrain.evals.runner import EvalRunner, RunSpec, run_agents
-from pagerbrain.evals.scenarios import load_scenarios
+from pagerbrain.evals.scenarios import load_scenario, load_scenarios
 from pagerbrain.lab.env import LabPaths
 from pagerbrain.lab.faults import Faults
 from pagerbrain.lab.stack import Lab
@@ -49,9 +50,19 @@ def add_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
     run.add_argument("--judge-provider", type=LlmProvider)
     run.add_argument("--judge-model")
     run.add_argument("--scenarios", help="comma-separated names (default: all)")
+    run.add_argument(
+        "--holdout",
+        action="store_true",
+        help="the held-out scenarios instead: final evaluation only, never while tuning",
+    )
     run.add_argument("--repeats", type=int, default=2)
     run.add_argument("--no-baseline", action="store_true")
     run.add_argument("--results", type=Path, default=RESULTS)
+    check = ev_cmds.add_parser("check", help="do the faults show their symptoms? No model calls")
+    check.add_argument("--scenarios", help="comma-separated names (default: all)")
+    check.add_argument("--holdout", action="store_true", help="the held-out scenarios instead")
+    regrade = ev_cmds.add_parser("regrade", help="grade saved runs again with the current keys")
+    regrade.add_argument("--results", type=Path, default=RESULTS)
     report = ev_cmds.add_parser("report", help="summarise saved results, per model")
     report.add_argument("--results", type=Path, default=RESULTS)
     report.add_argument("--out", type=Path, help="also write the Markdown here")
@@ -91,7 +102,7 @@ def run_lab(args: argparse.Namespace, settings: Settings) -> int:
         print(f"api pid: {lab.state.api_pid or '-'}")
         print(f"fault injected: {lab.state.active_fault or 'none'}")
     else:
-        scenario = load_scenarios(lab.paths.scenarios, [args.scenario])[0]
+        scenario = load_scenario(lab.paths.scenarios / args.scenario)
         traffic = Traffic("http://127.0.0.1:3100", lab.state.publishable_key, lab.state.secret_key)
         scenario.script(command)(Faults(lab, traffic))
         lab.state.active_fault = scenario.name if command == "inject" else ""
@@ -106,8 +117,20 @@ def run_eval(args: argparse.Namespace, settings: Settings) -> int:
         print(text)
         return 0
     lab = _lab(settings)
+    if args.eval_command == "regrade":
+        print("\n".join(regrade_results(args.results, lab.paths.scenarios)) or "No grade changed.")
+        return 0
     names = [n.strip() for n in args.scenarios.split(",")] if args.scenarios else None
-    scenarios = load_scenarios(lab.paths.scenarios, names)
+    scenarios = load_scenarios(lab.paths.scenarios, names, holdout=args.holdout)
+    if args.eval_command == "check":
+        checker = EvalRunner(lab, settings, RunSpec(provider=LlmProvider.FAKE), RESULTS)
+        with lab.exclusive():
+            failed = 0
+            for scenario in scenarios:
+                outcome = checker.check(scenario)
+                failed += not outcome.startswith("ok")
+                print(f"{scenario.name}: {outcome}", flush=True)
+        return 1 if failed else 0
     agents = args.agent or [(args.provider, args.model, args.reasoning_effort)]
     runners = [
         EvalRunner(

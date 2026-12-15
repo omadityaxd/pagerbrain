@@ -54,7 +54,7 @@ def make_settings(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Settings]:
 ADMIN_URL_ENV = "TEST_POSTGRES_ADMIN_URL"
 # CI sets this: there, a missing database or migrations is a failure, not a skip.
 REQUIRE_ENV = "REQUIRE_INTEGRATION"
-DEFAULT_ADMIN_URL = "postgresql://reelplane:reelplane@localhost:54320/reelplane"
+DEFAULT_ADMIN_URL = "postgresql://reelplane:reelplane@127.0.0.1:54320/reelplane"
 
 PROJECT_ID = "11111111-1111-4111-8111-111111111111"
 VIDEO_ID = "22222222-2222-4222-8222-222222222222"

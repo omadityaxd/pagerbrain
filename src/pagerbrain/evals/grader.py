@@ -60,7 +60,7 @@ def _search(pattern: str, text: str) -> bool:
 
 
 def facts_needed(total: int) -> int:
-    """All of one or two facts; one may be missing from three or more."""
+    """Of the required facts: all of one or two; one may be missing from three or more."""
     return total if total <= 2 else total - 1
 
 
@@ -69,7 +69,7 @@ def grade(report: Report, key: AnswerKey, evidence_ok: Mapping[str, bool]) -> Gr
     citation_problems = validate_report(report, evidence_ok)
     text = report_text(report)
     found = [f.name for f in key.facts if _search(f.pattern, text)]
-    missing = [f.name for f in key.facts if f.name not in found]
+    missing = [f.name for f in key.facts if f.required and f.name not in found]
     hits = [
         f.name
         for f in key.forbidden
@@ -111,7 +111,8 @@ def _decide(
     reasons = []
     if g.forbidden_hits:
         return "wrong", [f"forbidden claim: {', '.join(g.forbidden_hits)}"]
-    enough = len(g.facts_found) >= facts_needed(len(key.facts))
+    required = sum(f.required for f in key.facts)
+    enough = required - len(g.facts_missing) >= facts_needed(required)
     if not g.category_ok:
         reasons.append("category " + ("close" if category_partial else "wrong"))
     if not g.component_ok:

@@ -122,7 +122,10 @@ def test_describe_schema_without_a_database_explains() -> None:
 def test_logs_summarise_then_list_newest_first(reader_db: ReaderDatabase) -> None:
     out = LogsTool(reader_db).run(LogsArgs(minutes=10))
 
-    summary, entries = out.split("\n\nNewest ")
+    telemetry, summary, entries = out.split("\n\n")
+    assert telemetry.startswith("Telemetry: newest log entries: api ")
+    assert telemetry.endswith("Entries are arriving.")
+    entries = entries.removeprefix("Newest ")
     assert summary.splitlines()[2].startswith("error | worker | transcode failed | 2 |")
     lines = entries.splitlines()
     assert lines[0] == "4 entries:"
@@ -152,7 +155,7 @@ def test_logs_filters(
     out = LogsTool(reader_db).run(LogsArgs.model_validate({"minutes": 10, **args}))
 
     if expected_count == 0:
-        assert out.startswith("No log entries match")
+        assert "\n\nNo log entries match" in out
     else:
         assert f"\n\nNewest {expected_count} entries:" in out
 
@@ -164,7 +167,7 @@ def test_logs_filters(
 def test_metrics_return_5_minute_windows(reader_db: ReaderDatabase, metric: str) -> None:
     out = MetricsTool(reader_db).run(MetricsArgs.model_validate({"metric": metric, "minutes": 30}))
 
-    assert out.startswith(f"{metric}, last 30 min, 5-minute windows:\nbucket | ")
+    assert f"\n\n{metric}, last 30 min, 5-minute windows:\nbucket | " in out
 
 
 def test_metrics_filter_requests_by_route(reader_db: ReaderDatabase) -> None:
@@ -172,7 +175,7 @@ def test_metrics_filter_requests_by_route(reader_db: ReaderDatabase) -> None:
         MetricsArgs(metric="requests", minutes=30, route="/no/such/route")
     )
 
-    assert out == "No requests data in the last 30 min."
+    assert out.endswith("\n\nNo requests data in the last 30 min.")
     one = MetricsTool(reader_db).run(MetricsArgs(metric="requests", minutes=30, route="/v1/health"))
     assert "| api | /v1/health | 1 | 0 | 0 | 0 | 12 | 12" in one
 
@@ -181,7 +184,7 @@ def test_dynamic_sql_is_composed_not_formatted(reader_db: ReaderDatabase) -> Non
     # The values go as parameters; a quote in one is data, not SQL.
     out = LogsTool(reader_db).run(LogsArgs(minutes=10, contains="x' or '1'='1"))
 
-    assert out.startswith("No log entries match")
+    assert "\n\nNo log entries match" in out
 
 
 # --- the toolbox: redaction and evidence end to end -----------------------------------------
@@ -223,3 +226,26 @@ def test_an_unknown_column_error_lists_the_real_columns(reader_db: ReaderDatabas
 def test_an_unknown_view_error_lists_the_views(reader_db: ReaderDatabase) -> None:
     with pytest.raises(ToolError, match="Readable views: projects, videos"):
         SqlTool(reader_db).run(SqlArgs(query="select * from oncall.nope"))
+
+
+# --- database pressure, without other sessions' queries --------------------------------------
+
+
+def test_session_catalogs_are_refused_with_a_pointer_to_the_safe_view(
+    reader_db: ReaderDatabase,
+) -> None:
+    with pytest.raises(ToolError, match=r"oncall\.connections"):
+        SqlTool(reader_db).run(SqlArgs(query="select * from pg_stat_activity"))
+
+
+def test_the_connections_view_shows_pressure_but_no_query_text(reader_db: ReaderDatabase) -> None:
+    columns = reader_db.query("select * from oncall.connections").columns
+
+    assert {"state", "connections", "waiting_on_lock", "oldest_transaction_age_s"} <= set(columns)
+    assert not {"query", "usename", "client_addr"} & set(columns)
+
+
+def test_the_baselines_logs_have_no_telemetry_line(reader_db: ReaderDatabase) -> None:
+    out = LogsTool(reader_db, telemetry=False).run(LogsArgs(minutes=10))
+
+    assert "Telemetry" not in out

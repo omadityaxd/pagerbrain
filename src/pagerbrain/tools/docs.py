@@ -199,6 +199,7 @@ class DocsArgs(BaseModel):
 
 class DocsTool(Tool[DocsArgs]):
     name: ClassVar[str] = "docs"
+    live: ClassVar[bool] = False
     description: ClassVar[str] = (
         "Search Reelplane's architecture, known issues, deploy and benchmark docs, and the "
         "on-call runbooks. Returns the best-matching sections with their source. Use it to "

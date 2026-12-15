@@ -33,6 +33,8 @@ class Tool[ArgsT: BaseModel](ABC):
     name: ClassVar[str]
     description: ClassVar[str]
     args_model: type[ArgsT]
+    # False: the answer can't change during an investigation, so a repeat is never useful.
+    live: ClassVar[bool] = True
 
     @abstractmethod
     def run(self, args: ArgsT) -> str:

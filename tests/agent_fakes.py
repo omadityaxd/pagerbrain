@@ -115,11 +115,13 @@ def hypothesis(
 ) -> dict[str, object]:
     causes = {"H1": ("worker down", "worker", "worker"), "H2": ("queue stuck", "queue", "queue")}
     cause, category, component = causes.get(hid, ("other", "unknown", "unknown"))
+    angles = {"H1": "dependency", "H2": "config_change"}
     return {
         "id": hid,
         "cause": cause,
         "category": category,
         "component": component,
+        "angle": angles.get(hid, "other"),
         "status": status,
         "rank": rank,
         "evidence": evidence or [],

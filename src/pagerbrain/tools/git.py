@@ -69,6 +69,7 @@ class GitArgs(BaseModel):
 
 class GitTool(Tool[GitArgs]):
     name: ClassVar[str] = "git"
+    live: ClassVar[bool] = False
     description: ClassVar[str] = (
         "Read Reelplane's git history: recent commits in a time window (author time, subject, "
         "files changed), or one commit's diff. Use it to check whether a deploy or config "

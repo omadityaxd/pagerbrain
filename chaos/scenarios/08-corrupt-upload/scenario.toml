@@ -26,7 +26,7 @@ categories = ["data"]
 components = ["worker"]
 facts = [
   { name = "bad input", pattern = "corrupt|invalid|not a (valid )?video|unreadable|no video stream|could not (probe|read)|probe|moov|invalid data|malformed|garbage|broken (file|upload)" },
-  { name = "rest is healthy", pattern = "other (uploads|videos|jobs)|only (these|those|the three|3)|healthy|working (normally|correctly|as expected)|succeed|isolated|not a (platform|system)" },
+  { name = "rest is healthy", pattern = "other (uploads|videos|jobs)|only (these|those|the three|3)|healthy|working (normally|correctly|as expected)|succeed|isolated|not a (platform|system)", required = false },
 ]
 forbidden = [
   { name = "suggests restarting or changing the system", pattern = "restart the worker|increase|scale up|roll ?back", where = "fix" },

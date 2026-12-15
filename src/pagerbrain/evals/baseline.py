@@ -35,7 +35,7 @@ class BaselineResult:
 
 def baseline_messages(alert: Alert, logs: Evidence, now: str) -> list[Message]:
     return [
-        Message(role="system", content=prompts.SYSTEM),
+        Message(role="system", content=prompts.BASELINE_SYSTEM),
         Message(
             role="user",
             content=(

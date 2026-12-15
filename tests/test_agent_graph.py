@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
+from pagerbrain.agent import prompts
 from pagerbrain.agent.budget import Budget, MemoryDailyUsage
-from pagerbrain.agent.graph import COMPACT, PHASE4, Deps, TokenProfile
+from pagerbrain.agent.graph import COMPACT, PHASE4, Deps, TokenProfile, conclusion_gaps
 from pagerbrain.agent.render import render_report, render_timeline
 from pagerbrain.agent.run import Investigator, Outcome
-from pagerbrain.agent.schemas import Alert
+from pagerbrain.agent.schemas import Alert, Hypothesis
 from pagerbrain.llm.base import LlmError
 from pagerbrain.tools.base import Tool
 from tests.agent_fakes import (
@@ -25,6 +29,7 @@ from tests.agent_fakes import (
     decide_action,
     decide_conclude,
     happy_script,
+    hypothesis,
     report,
     tools,
     verdict,
@@ -91,7 +96,7 @@ def test_tool_output_reaches_the_model_redacted_and_delimited() -> None:
     assert '<evidence id="E3" tool="logs" status="ok">' in prompt
     assert "ops@example.com" not in prompt
     assert "[REDACTED:email]" in prompt
-    assert "E1 health {}: heartbeat stale" in prompt  # older evidence as notes only
+    assert re.search(r"E1 .*health \{\}.*: heartbeat stale", prompt)  # older evidence as notes only
 
 
 def test_the_timeline_records_thoughts_tools_and_tokens() -> None:
@@ -282,7 +287,7 @@ def test_a_repeated_call_is_skipped_but_counted() -> None:
     assert next(e["args"] for e in outcome.evidence if e["tool"] == "logs") == {"q": "same"}
     assert outcome.usage["tool_calls"] == 5  # health, docs, logs, the skipped repeat, verify
     third = [m for p, m in model.calls if p == "decide"][2][-1].content
-    assert "You already made that call: see E3" in third
+    assert "You already made that call just now: see E3" in third
 
 
 def test_hard_limits_hold_even_against_a_model_that_never_concludes() -> None:
@@ -501,3 +506,70 @@ def test_verification_targets_the_best_supported_hypothesis_not_rank_one() -> No
     assert leading([crash, other]) is other
     assert leading([crash]) is crash
     assert leading([]) is None
+
+
+# --- v2: competing causes, fresh checks, no trust in silence ----------------------------------
+
+
+class Clock:
+    """Starts now (evidence is stamped with real time) and moves on at every reading."""
+
+    def __init__(self, step: float) -> None:
+        self.now = datetime.now(UTC)
+        self.step = timedelta(seconds=step)
+
+    def __call__(self) -> datetime:
+        self.now += self.step
+        return self.now
+
+
+def test_concluding_needs_two_tested_causes_with_both_angles() -> None:
+    def h(id_: str, angle: str, status: str, evidence: list[str]) -> Hypothesis:
+        raw = {**hypothesis(id_, status, 1, evidence), "angle": angle}
+        return Hypothesis.model_validate(raw)
+
+    config_ = h("H1", "config_change", "ruled_out", ["E1"])
+    dependency = h("H2", "dependency", "supported", ["E2"])
+    untested = h("H2", "dependency", "open", [])
+
+    assert conclusion_gaps([config_, dependency]) == []
+    gaps = " ".join(conclusion_gaps([config_, untested]))
+    assert "1 hypotheses tested, at least 2 needed" in gaps
+    assert "something this part relies on failed or changed" in gaps
+    assert "a setting or limit changed" not in gaps
+
+
+def test_a_hasty_conclusion_is_sent_back_but_not_forever() -> None:
+    script = happy_script()
+    hasty = {**decide_conclude(), "hypotheses": [hypothesis("H1", "supported", 1, ["E1"])]}
+    script["decide"] = [hasty]  # insists every time
+
+    outcome, model = investigate(script, budget=Budget(max_gap_rounds=2))
+
+    assert model.purposes().count("decide") == 3
+    second = [m for p, m in model.calls if p == "decide"][1][-1].content
+    assert "Not ready to conclude: 1 hypotheses tested" in second
+    assert "a setting or limit changed" in second
+    assert outcome.report.verdict == "root_cause"
+
+
+def test_a_live_check_may_be_repeated_later_and_the_report_sees_the_latest_health() -> None:
+    script = happy_script()
+    script["decide"] = [decide_action("same"), decide_action("same"), decide_conclude()]
+    model = ScriptedModel(script)
+
+    outcome = Investigator(Deps(model=model, tools=tools(), clock=Clock(20))).start(ALERT, "c")
+
+    used = [e["tool"] for e in outcome.evidence]
+    assert used == ["health", "docs", "logs", "logs", "logs", "health"]
+    assert not any("Skipped a repeat" in e["summary"] for e in outcome.timeline)
+    report_prompt = next(m for p, m in model.calls if p == "report")[-1].content
+    assert '<evidence id="E6" tool="health"' in report_prompt
+
+
+def test_the_agent_is_told_silence_is_not_health_and_the_baseline_prompt_is_unchanged() -> None:
+    assert "Missing evidence is not evidence of health" in prompts.SYSTEM
+    assert "Missing evidence is not evidence of health" not in prompts.BASELINE_SYSTEM
+    # The baseline is the fixed control: the same words since v1.
+    digest = hashlib.sha256(prompts.BASELINE_SYSTEM.encode()).hexdigest()
+    assert digest == "be97ed3dd03a08eeb62680acf541a75933903bdbf8c4cee05dda64dfc4397b57"

@@ -56,6 +56,8 @@ class Traffic:
         self._secret = secret_key
         self._http = client or httpx.Client(timeout=HTTP_TIMEOUT_S)
         self.stats = TrafficStats()
+        self._flood_over = threading.Event()
+        self._flood: threading.Thread | None = None
 
     def _api_call(self, method: str, path: str, token: str, body: object = None) -> dict[str, Any]:
         response = self._http.request(
@@ -153,6 +155,29 @@ class Traffic:
             ]
         with contextlib.suppress(TrafficError, httpx.HTTPError):
             self._api_call("POST", "/v1/playback-events", self._publishable, {"events": events})
+
+    # --- a runaway client --------------------------------------------------------------------
+    def start_flood(self, per_second: float) -> None:
+        """Reads the feed at a steady rate, whatever the answer, and apart from the viewers'
+        statistics. It ends with this process if `stop_flood` is never called."""
+        self._flood_over.clear()
+
+        def loop() -> None:
+            while not self._flood_over.wait(1 / per_second):
+                with contextlib.suppress(httpx.HTTPError):
+                    self._http.get(
+                        f"{self._api}/v1/feeds/latest?limit=10",
+                        headers={"authorization": f"Bearer {self._publishable}"},
+                    )
+
+        self._flood = threading.Thread(target=loop, name="lab-flood", daemon=True)
+        self._flood.start()
+
+    def stop_flood(self) -> None:
+        self._flood_over.set()
+        if self._flood:
+            self._flood.join(timeout=HTTP_TIMEOUT_S)
+            self._flood = None
 
     def browse(self) -> None:
         """One viewer visit: read the feed, play the first few videos."""

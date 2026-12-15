@@ -5,6 +5,7 @@ Each check runs on its own, and a failing check is a finding, not an error: "sto
 
 - the queue, worker heartbeat, cleanup job, webhooks and storage garbage (oncall.health_now);
 - database connections by application and state (oncall.connections);
+- whether logs and metrics are arriving at all (telemetry.py);
 - API errors in the last 15 minutes (oncall.metrics_requests_5m);
 - the API's own /v1/health;
 - storage: a HEAD on the newest published video's playlist (a real, public object).
@@ -21,6 +22,7 @@ from pydantic import BaseModel
 
 from pagerbrain.tools.base import Tool, ToolError
 from pagerbrain.tools.db import ReaderDatabase, format_table
+from pagerbrain.tools.telemetry import telemetry_line
 
 HTTP_TIMEOUT_S = 5.0
 
@@ -52,7 +54,7 @@ class HealthTool(Tool[HealthArgs]):
         "Snapshot of current health: queue depth and oldest job, expired leases, dead jobs, "
         "worker heartbeat age, cleanup age, pending webhooks, storage garbage, database "
         "connections, API errors in the last 15 minutes, the API health endpoint, and storage "
-        "reachability. Takes no arguments."
+        "reachability. Call it again later to see what changed. Takes no arguments."
     )
     args_model = HealthArgs
 
@@ -72,6 +74,7 @@ class HealthTool(Tool[HealthArgs]):
         sections: list[tuple[str, Callable[[], str]]] = [
             ("Queue, worker, cleanup, webhooks", self._health_now),
             ("Database connections", self._connections),
+            ("Are logs and metrics arriving?", lambda: telemetry_line(self._db)),
             ("API requests, last 15 min (by route)", self._api_errors),
             ("API /v1/health", self._api_health),
             ("Storage", self._storage),

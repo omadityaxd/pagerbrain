@@ -67,12 +67,16 @@ services:
       STORAGE_PROVIDER: local
       STORAGE_ENDPOINT: http://storage:9000
       STORAGE_REGION: us-east-1
-      STORAGE_BUCKET: reelplane
+      STORAGE_BUCKET: ${LAB_WORKER_STORAGE_BUCKET:-reelplane}
       STORAGE_ACCESS_KEY_ID: reelplane
       # Scenarios change these through `lab worker --env` (a recreate, like a config deploy).
       STORAGE_SECRET_ACCESS_KEY: ${LAB_WORKER_STORAGE_SECRET:-reelplane-dev-secret}
       STORAGE_FORCE_PATH_STYLE: "true"
       FFMPEG_PRESET: ${LAB_WORKER_FFMPEG_PRESET:-veryfast}
+      # Reelplane's own defaults, spelled out so a scenario can change them.
+      WORKER_TEMP_DIR: ${LAB_WORKER_TEMP_DIR:-/tmp}
+      WORKER_JOB_TIMEOUT: ${LAB_WORKER_JOB_TIMEOUT:-45m}
+      MAX_VIDEO_DURATION: ${LAB_WORKER_MAX_VIDEO_DURATION:-60s}
       WORKER_ID: lab-worker-1
     depends_on:
       postgres:

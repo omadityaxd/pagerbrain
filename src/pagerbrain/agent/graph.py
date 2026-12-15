@@ -12,11 +12,12 @@
 - triage: an automatic health snapshot, then the model classifies the symptom.
 - hypothesize: an automatic docs search, then 2 to 4 ranked causes, each with a test.
 - decide/act: the model notes what the newest evidence shows, re-ranks the hypotheses and
-  picks the next tool call (never a repeat), until it concludes or the tool budget is spent.
+  picks the next tool call (no repeat within seconds), until it concludes or the tool budget
+  is spent. Concluding needs competing causes tested; if not, it is sent back (bounded).
 - verify: before concluding, one tool call aimed at disproving the leading hypothesis. If it
   does, back to decide (bounded rounds).
-- report: a structured report, rejected and regenerated (bounded) until the citation
-  validator accepts it; a fallback abstain otherwise.
+- report: a fresh health snapshot if the last is old, then a structured report, rejected and
+  regenerated (bounded) until the citation validator accepts it; a fallback abstain otherwise.
 - partial: when tokens, time, the daily cap or the model run out, or tools keep failing, a
   report of what is known is assembled without the model. Never a crash, never a hang.
 
@@ -60,6 +61,13 @@ from pagerbrain.tools.base import Tool, Toolbox
 from pagerbrain.tools.evidence import Evidence, EvidenceLedger
 
 RECURSION_LIMIT = 120
+# A live check repeated sooner than this would show the same thing.
+REPEAT_WINDOW_S = 15.0
+MIN_TESTED = 2
+REQUIRED_ANGLES = {
+    "config_change": "that a setting or limit changed (the config tool shows what is in force)",
+    "dependency": "that something this part relies on failed or changed",
+}
 
 
 @dataclass(frozen=True)
@@ -95,6 +103,7 @@ class State(TypedDict):
     pending: NotRequired[dict[str, Any] | None]
     hint: NotRequired[str]
     verify_rounds: NotRequired[int]
+    gap_rounds: NotRequired[int]
     tool_failures: NotRequired[int]
     stop_reason: NotRequired[str | None]
     report: NotRequired[dict[str, Any] | None]
@@ -274,17 +283,37 @@ def _unique(hypotheses: Sequence[Hypothesis]) -> list[dict[str, Any]]:
     return [h.model_dump(mode="json") for h in ranked]
 
 
-def _same_call(action: Action, tool: Tool[Any] | None, earlier: Sequence[Evidence]) -> str | None:
-    """The id of an earlier identical call, if any (arguments compared after validation)."""
+def conclusion_gaps(hypotheses: Sequence[Hypothesis]) -> list[str]:
+    """What is missing before a conclusion can be trusted: competing causes, each settled with
+    evidence. Judged here, not by the model, which tends to stop at the first that fits."""
+    tested = [h for h in hypotheses if h.tested]
+    gaps = []
+    if len(tested) < MIN_TESTED:
+        gaps.append(f"{len(tested)} hypotheses tested, at least {MIN_TESTED} needed")
+    angles = {h.angle for h in tested}
+    gaps += [
+        f"nothing tested the possibility {text}"
+        for angle, text in REQUIRED_ANGLES.items()
+        if angle not in angles
+    ]
+    return gaps
+
+
+def _same_call(
+    action: Action, tool: Tool[Any] | None, earlier: Sequence[Evidence], now: datetime
+) -> str | None:
+    """The id of a recent identical call, if any (arguments compared after validation). A live
+    check may be repeated after REPEAT_WINDOW_S; one whose answer can't change, never."""
     if tool is None:
         return None
     try:
         normalized = tool.args_model.model_validate(action.args).model_dump(mode="json")
     except ValidationError:
         return None
-    for item in earlier:
+    for item in reversed(earlier):
         if item.tool == action.tool and item.args == normalized:
-            return item.id
+            age = (now - item.created_at).total_seconds()
+            return item.id if not tool.live or age < REPEAT_WINDOW_S else None
     return None
 
 
@@ -345,16 +374,28 @@ class Nodes:
             "hint": "",
         }
         if decision.conclude or decision.action is None:
+            gap_rounds = step.state.get("gap_rounds", 0)
+            gaps = conclusion_gaps(decision.hypotheses)
+            # One call stays reserved for verification.
+            if gaps and gap_rounds < self.deps.budget.max_gap_rounds and step.tool_calls_left > 1:
+                step.log("thought", f"Not ready to conclude: {'; '.join(gaps)}.")
+                hint = (
+                    f"Not ready to conclude: {'; '.join(gaps)}. Test what is missing. Evidence "
+                    "you already have may settle it: then record it for or against."
+                )
+                rejected = {"hint": hint, "gap_rounds": gap_rounds + 1}
+                return {**updates, **rejected, "route": "decide", "pending": None}
             rounds = step.state.get("verify_rounds", 0)
             route = "verify" if rounds < self.deps.budget.max_verify_rounds else "report"
             return {**updates, "route": route, "pending": None}
         action = decision.action
-        repeat = _same_call(action, self._tools.get(action.tool), step.all_evidence)
+        tool = self._tools.get(action.tool)
+        repeat = _same_call(action, tool, step.all_evidence, self.deps.clock())
         if repeat:
             # Not run again, but it still costs a tool call, so a loop can't go on forever.
             step.tool_calls += 1
             step.log("thought", f"Skipped a repeat of {repeat} ({action.tool}).")
-            hint = f"You already made that call: see {repeat}. Choose a different one."
+            hint = f"You already made that call just now: see {repeat}. Choose a different one."
             return {**updates, "route": "decide", "hint": hint, "pending": None}
         return {**updates, "route": "act", "pending": {"mode": "investigate", **_dump(action)}}
 
@@ -412,9 +453,10 @@ class Nodes:
         return {"notes": notes, "route": "report", "pending": None}
 
     def report(self, step: Step) -> dict[str, Any]:
+        exhausted = step.tool_calls_left <= 0
+        latest = None if exhausted else self._latest_health(step)
         evidence = step.all_evidence
         ok = {e.id: e.ok for e in evidence}
-        exhausted = step.tool_calls_left <= 0
         stop = "the tool-call budget was used up" if exhausted else None
         problems: list[str] = []
         for _ in range(self.deps.budget.max_report_attempts):
@@ -426,6 +468,7 @@ class Nodes:
                 notes=step.notes,
                 problems=problems,
                 stop_reason=stop,
+                latest=latest,
             )
             try:
                 report = step.ask(messages, Report, "report")
@@ -444,6 +487,16 @@ class Nodes:
         fallback = fallback_report(step, reason)
         step.log("report", "Fallback report (abstain).")
         return {"report": fallback.model_dump(mode="json"), "route": "done"}
+
+    def _latest_health(self, step: Step) -> Evidence | None:
+        """A new snapshot for the report when the last one is old: what was true at the start
+        may be over, or still going on."""
+        if "health" not in self._tools:
+            return None
+        last = max((e.created_at for e in step.all_evidence if e.tool == "health"), default=None)
+        if last and (self.deps.clock() - last).total_seconds() < REPEAT_WINDOW_S:
+            return None
+        return step.call_tool(Action(tool="health", purpose="state just before the report"))
 
     def partial(self, step: Step) -> dict[str, Any]:
         reason = step.state.get("stop_reason") or "stopped"

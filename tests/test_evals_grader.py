@@ -7,7 +7,7 @@ import pytest
 
 from pagerbrain.agent.schemas import Report
 from pagerbrain.evals.grader import combine, facts_needed, grade
-from pagerbrain.evals.scenarios import AnswerKey, load_scenario, load_scenarios
+from pagerbrain.evals.scenarios import AnswerKey, Fact, load_scenario, load_scenarios
 
 SCENARIOS = Path(__file__).resolve().parents[1] / "chaos" / "scenarios"
 
@@ -102,6 +102,13 @@ def test_all_clear_keys() -> None:
     assert grade(clear, KEY, OK).outcome == "wrong"
 
 
+def test_an_optional_fact_is_recorded_but_never_required() -> None:
+    facts = [*KEY.facts, Fact(name="extra", pattern="unrelated", required=False)]
+    g = grade(report(), KEY.model_copy(update={"facts": facts}), OK)
+    assert g.outcome == "correct"
+    assert "extra" not in g.facts_missing
+
+
 def test_facts_needed() -> None:
     assert [facts_needed(n) for n in (0, 1, 2, 3, 4)] == [0, 1, 2, 2, 3]
 
@@ -123,14 +130,35 @@ def test_combine_takes_the_stricter(det: str, judge: str | None, final: str) -> 
 
 
 def test_every_shipped_scenario_loads_with_its_scripts() -> None:
-    scenarios = load_scenarios(SCENARIOS)
-    assert len(scenarios) >= 10
+    tuned, held_out = load_scenarios(SCENARIOS), load_scenarios(SCENARIOS, holdout=True)
+    assert [s.name[:2] for s in tuned] == [f"{n:02}" for n in range(1, 11)]
+    assert all(int(s.name[:2]) > 10 for s in held_out)
+    scenarios = [*tuned, *held_out]
     names = [s.name for s in scenarios]
     assert "02-worker-stopped-cleanly" in names
     for scenario in scenarios:
         assert callable(scenario.script("inject"))
         assert callable(scenario.script("revert"))
         assert scenario.answer.verdict == "all_clear" or scenario.answer.facts
+
+
+def test_held_out_scenarios_are_never_run_by_accident(tmp_path: Path) -> None:
+    for name, flag in (("01-tuned", ""), ("11-held", "holdout = true\n")):
+        folder = tmp_path / name
+        folder.mkdir()
+        text = (
+            'title = "x"\ndescription = "d"\n'
+            + flag
+            + '[alert]\ntitle = "Alert"\n[answer]\ncause = "c"\n'
+        )
+        (folder / "scenario.toml").write_text(text, encoding="utf-8")
+        for script in ("inject.py", "revert.py"):
+            (folder / script).write_text("", encoding="utf-8")
+
+    assert [s.name for s in load_scenarios(tmp_path)] == ["01-tuned"]
+    assert [s.name for s in load_scenarios(tmp_path, holdout=True)] == ["11-held"]
+    with pytest.raises(ValueError, match="final evaluation only"):
+        load_scenarios(tmp_path, ["01-tuned", "11-held"])
 
 
 def test_the_clean_stop_and_the_crash_share_an_alert_but_not_an_answer() -> None:
