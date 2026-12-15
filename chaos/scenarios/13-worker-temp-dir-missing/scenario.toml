@@ -1,0 +1,31 @@
+title = "Worker's scratch directory missing"
+description = """
+A config deploy points the worker's temporary directory at a path that doesn't exist. The worker
+starts and claims jobs, but can't create its working directory, so every job fails.
+"""
+tags = ["worker", "config"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Video processing failures"
+details = "New uploads are failing processing for several minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 2 from reelplane.jobs where last_error is not null and updated_at > now() - interval '10 minutes'"
+timeout_s = 300
+
+[answer]
+cause = "The worker's temporary directory is misconfigured (WORKER_TEMP_DIR points at /scratch, which doesn't exist), so it can't create a working directory and every job fails."
+categories = ["config"]
+partial_categories = ["worker", "capacity"]
+components = ["worker"]
+facts = [
+  { name = "directory problem", pattern = "/scratch|temp(orary)?[ _-]?dir|working director|no such file|mkdir|scratch|file ?system" },
+]
+fixes = ["restore WORKER_TEMP_DIR (or create the directory) and redeploy the worker"]

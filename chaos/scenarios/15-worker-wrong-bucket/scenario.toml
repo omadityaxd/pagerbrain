@@ -1,0 +1,32 @@
+title = "Worker pointed at the wrong bucket"
+description = """
+A config deploy gives the worker a bucket name that doesn't exist. Its credentials are right and
+storage is up; the API and players use the right bucket, so old videos still play.
+"""
+tags = ["worker", "storage", "config"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Video processing failures"
+details = "New uploads are failing processing for several minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 2 from reelplane.jobs where last_error is not null and updated_at > now() - interval '10 minutes'"
+timeout_s = 300
+
+[answer]
+cause = "The worker is configured with the wrong storage bucket (STORAGE_BUCKET=reelplane-media, which doesn't exist), so it can't read sources and every new job fails. Storage itself is up."
+categories = ["config"]
+partial_categories = ["storage"]
+components = ["worker", "storage"]
+facts = [
+  { name = "bucket / object not found", pattern = "NoSuchBucket|bucket|404|not found|does ?n.t exist" },
+  { name = "worker side", pattern = "worker" },
+]
+fixes = ["restore the worker's STORAGE_BUCKET and redeploy it"]

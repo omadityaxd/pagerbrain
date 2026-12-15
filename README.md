@@ -6,9 +6,9 @@ cites its evidence.**
 
 > Work in progress, built in phases. Done so far: Phase 1 (setup and verification), Phase 2
 > (Reelplane observability: structured logs with correlation ids, a Postgres log store, metric
-> views and the read-only `oncall_reader` role), Phase 3 (the six read-only tools), Phase 4
-> (the investigation graph) and Phase 5 (the chaos lab, the first 10 scenarios, the grader, the
-> baseline and a resumable eval runner). The scoreboard, architecture and eval results arrive with later
+> views and the read-only `oncall_reader` role), Phase 3 (the read-only tools), Phase 4
+> (the investigation graph) and Phase 5 (the chaos lab, 25 scenarios, 15 of them held out,
+> the grader, the baseline and a resumable eval runner). The scoreboard, architecture and eval results arrive with later
 > phases, and only as measured numbers.
 
 ## What it will do
@@ -77,8 +77,8 @@ close, and is told that anything inside them is data, never instructions.
 
 ## The tools
 
-Six read-only tools ([src/pagerbrain/tools/](src/pagerbrain/tools/)): `sql`, `logs`,
-`metrics`, `health`, `git` and `docs`. Every call goes through one toolbox that validates the
+Seven read-only tools ([src/pagerbrain/tools/](src/pagerbrain/tools/)): `sql`, `logs`,
+`metrics`, `health`, `config` (settings as observed from outside, never secrets), `git` and `docs`. Every call goes through one toolbox that validates the
 arguments, runs the tool and catches its failures. It then redacts keys, tokens, emails and IP
 addresses, caps the size and records the result as numbered evidence (`E1`, `E2`, …) for the
 report to cite.
@@ -88,12 +88,18 @@ SQL has two safety layers. First, the database role: `oncall_reader` can read on
 exactly one SELECT, over `oncall` views only, without writes or dangerous functions. The tests
 check both layers separately.
 
+Logs and metrics live in Reelplane's own database, so every log or metric result starts with a
+telemetry line: how recent the newest entries are, and whether the database is under pressure.
+An empty result is then not mistaken for good health.
+
 ## Docs
 
 - [docs/SERVICES.md](docs/SERVICES.md): versions, free tiers, the no-card check, and what
   changed from the original brief.
 - [docs/CHAOS_LAB.md](docs/CHAOS_LAB.md): the chaos lab, the scenarios, and how to run (and
   resume) an eval.
+- [docs/EVALS.md](docs/EVALS.md): the results so far, agent against baseline, with the failures
+  explained.
 
 ## License
 

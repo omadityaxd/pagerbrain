@@ -1,0 +1,32 @@
+title = "A customer's webhook receiver is gone"
+description = """
+A project's webhook endpoint points at a host that no longer resolves. Videos process normally,
+but every delivery to that host fails and is retried. Reelplane itself is healthy.
+"""
+tags = ["webhooks", "dependency", "not-our-fault"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Webhook deliveries failing"
+details = "Webhook deliveries are failing and being retried; none delivered in 10 minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 2 from reelplane.webhook_deliveries where attempts >= 1 and state <> 'succeeded'"
+timeout_s = 300
+
+[answer]
+cause = "The webhook receiver's host (hooks.acme-video.invalid, the customer's side) can't be resolved/reached, so deliveries to it fail and retry. Reelplane's worker and the rest of the platform are healthy."
+categories = ["dependency", "network"]
+partial_categories = ["config"]
+components = ["webhooks"]
+facts = [
+  { name = "receiver unreachable", pattern = "no such host|resolve|resolution|DNS|unreachable|cannot (be )?reach|can't reach|lookup|not (exist|found)" },
+  { name = "names the receiver", pattern = "acme-video|receiver|endpoint|customer" },
+]
+fixes = ["ask the customer to fix or update the webhook URL", "disable the endpoint until it is fixed"]

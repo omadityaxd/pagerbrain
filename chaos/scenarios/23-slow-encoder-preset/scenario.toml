@@ -1,0 +1,33 @@
+title = "Encoder preset far too slow"
+description = """
+A config deploy changes the worker's FFmpeg preset from veryfast to veryslow. Videos still
+finish, but each takes several times longer to encode. Nothing fails.
+"""
+tags = ["worker", "config", "performance"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Transcode speed low"
+details = "Transcoding is running at well under its normal speed."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 4
+upload_every_s = 15
+
+[ready]
+sql = "select count(*) >= 3 from reelplane.jobs where state = 'succeeded' and started_at > (select max(ts) from reelplane.logs where service = 'worker' and message = 'configuration')"
+min_wait_s = 60
+timeout_s = 420
+
+[answer]
+cause = "The worker's FFmpeg preset was changed from veryfast to veryslow by a config deploy, so every encode takes several times longer. The inputs, machine and storage are the same."
+categories = ["config"]
+partial_categories = ["worker", "capacity"]
+components = ["worker"]
+facts = [
+  { name = "the preset", pattern = "preset|veryslow" },
+  { name = "slower encoding", pattern = "slow|speed|longer|latency|throughput" },
+]
+fixes = ["restore FFMPEG_PRESET=veryfast and redeploy the worker"]

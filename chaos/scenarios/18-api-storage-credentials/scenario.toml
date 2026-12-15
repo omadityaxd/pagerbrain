@@ -1,0 +1,33 @@
+title = "API has the wrong storage credentials"
+description = """
+A config deploy gives the API (not the worker) a wrong storage secret. It can't open or sign
+uploads, so new uploads fail. Playback is anonymous and keeps working; the worker is idle.
+"""
+tags = ["api", "storage", "config"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Uploads failing"
+details = "Almost no new upload has completed in the last several minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 2 from oncall.logs where service = 'api' and level = 'error' and ts > now() - interval '5 minutes'"
+min_wait_s = 60
+timeout_s = 300
+
+[answer]
+cause = "The API's storage credentials are wrong (STORAGE_SECRET_ACCESS_KEY mismatched in its config), so storage rejects its upload requests; storage itself, playback and the worker are fine."
+categories = ["config", "security"]
+partial_categories = ["storage"]
+components = ["api", "storage"]
+facts = [
+  { name = "credentials rejected", pattern = "credential|secret|access key|signature|SignatureDoesNotMatch|InvalidAccessKeyId|403|forbidden|access denied|AccessDenied|unauthori[sz]ed" },
+  { name = "uploads affected", pattern = "upload" },
+]
+fixes = ["restore the API's correct storage secret and redeploy it"]

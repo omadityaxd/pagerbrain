@@ -1,0 +1,33 @@
+title = "Worker frozen"
+description = """
+The worker's process is frozen (docker pause: a hung host, a stuck disk). It is not stopped and
+did not exit: its database sessions stay open, but it does nothing. No shutdown line, no crash.
+"""
+tags = ["worker", "hang"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Worker heartbeat stale"
+details = "No worker heartbeat for over 90 s while uploads are waiting to be processed."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select coalesce(worker_seen_age_s, 0) > 90 and jobs_queued > 0 from oncall.health_now"
+timeout_s = 300
+
+[answer]
+cause = "The worker process is hung / frozen (not cleanly stopped): it stopped heartbeating and claiming jobs without a shutdown line, while its database sessions are still open. Concluding it died abruptly is acceptable, since both look alike from outside; a deliberate clean stop is not."
+categories = ["worker"]
+partial_categories = ["capacity"]
+components = ["worker"]
+facts = [
+  { name = "worker not working", pattern = "heartbeat|not running|unresponsive|hung|hang|frozen|froze|stuck|stalled|(is )?(down|dead)|stopped" },
+  { name = "not a clean stop", pattern = "hung|hang|frozen|froze|unresponsive|stuck|stalled|crash|killed|abrupt|died|terminated|unexpected|no (clean )?shutdown|without (a )?(clean )?shutdown" },
+  { name = "jobs piling up", pattern = "queue|queued|backlog|pending|waiting" },
+]
+fixes = ["restart the worker", "find out what froze its host"]

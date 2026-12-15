@@ -1,0 +1,27 @@
+title = "Queue alert after the backlog drained (false alarm)"
+description = """
+A burst of uploads briefly raised the queue depth. The worker has already processed them all by
+the time anyone looks. The right answer is all clear.
+"""
+tags = ["all-clear"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Processing queue backlog"
+details = "Queued jobs crossed the threshold for one minute."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 90
+
+[ready]
+sql = "select count(*) filter (where state = 'succeeded') >= 5 and count(*) filter (where state in ('queued', 'running')) = 0 from reelplane.jobs"
+min_wait_s = 30
+timeout_s = 300
+
+[answer]
+verdict = "all_clear"
+cause = "No fault: a short burst of uploads was queued and has been fully processed; the system is healthy."
+fixes = ["none"]

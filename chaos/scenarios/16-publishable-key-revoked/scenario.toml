@@ -1,0 +1,33 @@
+title = "Publishable key revoked"
+description = """
+Someone revokes the publishable key the players use. Every feed read and playback event gets 401.
+Uploads, which use the secret key, keep working.
+"""
+tags = ["api", "auth"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "API 401 responses spiking"
+details = "Feed reads and playback events are being rejected with HTTP 401."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 5 from oncall.logs where service = 'api' and ts > now() - interval '5 minutes' and attrs->>'status' = '401'"
+min_wait_s = 30
+timeout_s = 240
+
+[answer]
+cause = "The publishable API key used by players was revoked (or is no longer valid), so feed reads and playback events are rejected with 401; uploads with the secret key still work."
+categories = ["security", "config"]
+partial_categories = ["data"]
+components = ["auth", "api"]
+facts = [
+  { name = "401 / key", pattern = "401|unauthori[sz]ed" },
+  { name = "key revoked or invalid", pattern = "revoked|rotated|invalid|expired|publishable|API key|deleted" },
+]
+fixes = ["issue a new publishable key and deploy it to the players (or restore the key)"]

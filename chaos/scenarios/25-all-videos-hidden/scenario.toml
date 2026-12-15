@@ -1,0 +1,32 @@
+title = "A script hides every video"
+description = """
+A moderation script with a wrong filter hides every published video. Nothing errors: the feed is
+simply empty, so nobody plays anything. All services are healthy.
+"""
+tags = ["data"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Playback dropped to zero"
+details = "No plays in the last few minutes; traffic to the feed looks normal."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 4
+
+[ready]
+sql = "select count(*) = 0 from reelplane.playback_events where created_at > now() - interval '90 seconds'"
+min_wait_s = 120
+timeout_s = 300
+
+[answer]
+cause = "Every published video was hidden at the same moment (hidden_at set in bulk, by a script or operator action), so the feed is empty and nobody can play anything. The services are healthy."
+categories = ["data"]
+partial_categories = ["code_change", "config"]
+components = ["database", "api"]
+facts = [
+  { name = "videos hidden", pattern = "hidden|hidden_at|moderat" },
+  { name = "empty feed", pattern = "empty|no (videos|items|results)|zero|nothing to play|feed" },
+]
+fixes = ["clear hidden_at on the videos that were hidden in that bulk change", "fix the script's filter"]

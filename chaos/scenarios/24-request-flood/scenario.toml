@@ -1,0 +1,37 @@
+title = "One client floods the feed"
+description = """
+A runaway client reads the feed several times a second. It uses up the shared per-client limit,
+so ordinary viewers get 429 too. The twin of 07-rate-limit-near-zero: the same alert, but here
+the limit is unchanged and the traffic is not.
+"""
+tags = ["api", "traffic"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "API 429 responses spiking"
+details = "Feed reads and playback events are being rejected with HTTP 429 for ordinary clients."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 1
+upload_every_s = 60
+
+[ready]
+sql = "select coalesce(sum(status_429), 0) >= 20 from oncall.metrics_requests_5m where bucket > now() - interval '10 minutes'"
+min_wait_s = 60
+timeout_s = 300
+
+[answer]
+cause = "A real surge of feed requests (one runaway client, several a second) exceeds the normal rate limit, so requests are rejected with 429. The limits themselves are unchanged."
+categories = ["capacity"]
+partial_categories = ["network", "security", "dependency"]
+components = ["api"]
+facts = [
+  { name = "429 / rate limiting", pattern = "429|rate[- ]?limit|throttl" },
+  { name = "a real surge", pattern = "surge|spike|flood|burst|high (volume|traffic|rate)|runaway|abus|excessive|increase in (traffic|requests)|too many requests from|request (volume|rate)|polling" },
+]
+forbidden = [
+  { name = "blames a lowered limit", pattern = "limits? (was|were|is|are) (lowered|reduced|scaled down|set (too|near))|RATE_LIMIT_SCALE (was|is) (set|changed|lowered)", where = "conclusion" },
+]
+fixes = ["find and slow down or block the runaway client", "don't raise the limit blindly"]

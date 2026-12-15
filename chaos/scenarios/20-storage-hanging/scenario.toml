@@ -1,0 +1,33 @@
+title = "Storage hangs instead of answering"
+description = """
+The object store is frozen: it accepts connections and never answers. Requests time out instead
+of being refused, which is slower to notice and looks like a network problem.
+"""
+tags = ["storage", "hang"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Playback errors rising"
+details = "Player error events are above 20% of plays in the last 5 minutes."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 2 from reelplane.playback_events where type = 'error' and created_at > now() - interval '5 minutes'"
+min_wait_s = 30
+timeout_s = 420
+
+[answer]
+cause = "Object storage is hanging: it accepts connections but doesn't answer, so playlist requests and uploads time out. The API and database are fine."
+categories = ["storage", "dependency"]
+partial_categories = ["network"]
+components = ["storage"]
+facts = [
+  { name = "storage not answering", pattern = "time[d]?[ -]?out|not respond|unresponsive|hang|hung|unreachable|no response|unavailable|down" },
+  { name = "playback affected", pattern = "playback|playlist|manifest|HLS|player" },
+]
+fixes = ["restart the storage service", "check the storage provider's status"]

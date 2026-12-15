@@ -132,7 +132,7 @@ def test_combine_takes_the_stricter(det: str, judge: str | None, final: str) -> 
 def test_every_shipped_scenario_loads_with_its_scripts() -> None:
     tuned, held_out = load_scenarios(SCENARIOS), load_scenarios(SCENARIOS, holdout=True)
     assert [s.name[:2] for s in tuned] == [f"{n:02}" for n in range(1, 11)]
-    assert all(int(s.name[:2]) > 10 for s in held_out)
+    assert [s.name[:2] for s in held_out] == [str(n) for n in range(11, 26)]
     scenarios = [*tuned, *held_out]
     names = [s.name for s in scenarios]
     assert "02-worker-stopped-cleanly" in names

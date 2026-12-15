@@ -51,7 +51,7 @@ Each scenario has a folder in `chaos/scenarios/<name>/`:
 - `inject.py`: breaks something.
 - `revert.py`: puts it back.
 
-The faults come from outside Reelplane: `docker stop` and `docker kill`, config changes (the
+The faults come from outside Reelplane: `docker stop`, `docker kill` and `docker pause`, config changes (the
 worker is recreated, or the API restarted, with different settings), database sessions from a
 lab-only client container, and storage settings over the S3 API. The answer key is used only by
 the grader and is never shown to the agent.
@@ -71,6 +71,36 @@ the grader and is never shown to the agent.
 
 01, 02 and 06 share an alert and need different answers: a crash, a deliberate stop, and a
 worker that is alive but blocked.
+
+### Held-out scenarios (11 to 25)
+
+These are never used while changing the agent. They exist to show whether changes made for 01 to
+10 also help with faults nobody tuned for. `holdout = true` in `scenario.toml` marks them, and
+`eval run` refuses them unless `--holdout` is given. That flag is for the final evaluation only.
+
+| # | Scenario | Fault | The alert says |
+|---|---|---|---|
+| 11 | webhook-receiver-gone | a customer's webhook host doesn't resolve (not our fault) | Webhook deliveries failing |
+| 12 | worker-frozen | `docker pause` on the worker | Worker heartbeat stale |
+| 13 | worker-temp-dir-missing | worker's temporary directory doesn't exist | Video processing failures |
+| 14 | job-timeout-too-short | worker's job timeout set to 500 ms | Video processing failures |
+| 15 | worker-wrong-bucket | worker pointed at a bucket that doesn't exist | Video processing failures |
+| 16 | publishable-key-revoked | the players' key is revoked | API 401 responses spiking |
+| 17 | table-locked-by-migration | `schema-migration` idle with an exclusive lock on videos | API requests hanging |
+| 18 | api-storage-credentials | API (not the worker) gets a wrong storage secret | Uploads failing |
+| 19 | upload-size-limit-tiny | API's upload limit set to 20 kB | Uploads rejected |
+| 20 | storage-hanging | `docker pause` on storage | Playback errors rising |
+| 21 | duration-limit-too-low | worker's maximum video length set to 2 s | Video processing failures |
+| 22 | backlog-already-drained | nothing (the answer is all clear) | Processing queue backlog |
+| 23 | slow-encoder-preset | FFmpeg preset changed to veryslow | Transcode speed low |
+| 24 | request-flood | a runaway client reads the feed 5 times a second | API 429 responses spiking |
+| 25 | all-videos-hidden | a script hides every video | Playback dropped to zero |
+
+21 and 24 are twins of 08 and 07: the same alert, a different answer. An agent that learned
+"429 means someone lowered the limit" fails 24.
+
+`uv run pagerbrain eval check --holdout` proves that each fault shows its symptom and can be
+reverted. It calls no model and prints nothing an investigation would find.
 
 ## Running an eval
 
@@ -99,7 +129,8 @@ For each scenario and repeat, the runner:
 5. runs the agent, then the baseline, on the same live incident;
 6. reverts the fault;
 7. grades both reports and writes the run to
-   `evals/results/<model>/<profile>/<scenario>/run-<n>.json`.
+   `evals/results/<model>/<profile>/<scenario>/run-<n>.json`. The profile ends with the
+   agent's version (`compact-low-v2`); v1 runs have no suffix.
 
 The runner is resumable. Run the same command again after any interruption:
 
@@ -116,6 +147,10 @@ three times as `error`. Both are excluded from scores; delete the file to retry.
 
 Results are reported per model and never mixed. Local Ollama is fine for developing scenarios
 but is not used for headline numbers.
+
+If an answer key turns out to be wrong, fix it and run `uv run pagerbrain eval regrade`. It grades
+the saved reports again, agent and baseline alike, keeps the judge's verdicts, and records the old
+grade next to the new one. Explain every such change in [EVALS.md](EVALS.md).
 
 The machine must stay awake. The runner asks Windows not to idle into sleep while it works, but
 it can't stop a closed lid, and on battery Windows may ignore the request: keep the laptop

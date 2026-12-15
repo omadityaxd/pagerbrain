@@ -1,0 +1,34 @@
+title = "A stuck migration locks the videos table"
+description = """
+A schema migration takes an exclusive lock on the videos table and is left idle in its
+transaction. Everything that reads or writes videos waits: feeds and uploads hang, while the
+health endpoint and the worker's heartbeat look fine.
+"""
+tags = ["database", "locks"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "API requests hanging"
+details = "Feed reads and uploads are not finishing; clients report timeouts."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select coalesce(sum(waiting_on_lock), 0) >= 1 from oncall.connections"
+min_wait_s = 60
+timeout_s = 240
+
+[answer]
+cause = "A session named schema-migration is idle in an open transaction holding an exclusive lock on the videos table, so every query on videos (feeds, uploads, claims) waits for it."
+categories = ["database"]
+partial_categories = ["code_change"]
+components = ["database"]
+facts = [
+  { name = "lock / open transaction", pattern = "idle in transaction|long[- ]running transaction|open transaction|long transaction|lock(ed|s)?\\b|blocked" },
+  { name = "names the culprit", pattern = "schema[- ]migration" },
+]
+fixes = ["terminate the schema-migration session (pg_terminate_backend)", "use lock_timeout in migrations"]

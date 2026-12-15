@@ -1,0 +1,33 @@
+title = "Upload size limit far too small"
+description = """
+A config change sets the API's maximum upload size to 20 kB. Ordinary videos are refused before
+anything is stored. Everything else works.
+"""
+tags = ["api", "config"]
+# Held out: never used while changing the agent (docs/EVALS.md).
+holdout = true
+
+[alert]
+title = "Uploads rejected"
+details = "Upload requests are being rejected with 4xx responses for ordinary files."
+source = "watcher"
+
+[traffic]
+warmup_uploads = 2
+upload_every_s = 25
+
+[ready]
+sql = "select count(*) >= 2 from oncall.logs where service = 'api' and ts > now() - interval '5 minutes' and attrs->>'route' = '/v1/uploads' and attrs->>'status' like '4%'"
+min_wait_s = 30
+timeout_s = 300
+
+[answer]
+cause = "The API's maximum upload size was set far too low by a config change (UPLOAD_MAX_BYTES=20000), so ordinary files are refused as too large."
+categories = ["config"]
+partial_categories = ["code_change"]
+components = ["api"]
+facts = [
+  { name = "size limit", pattern = "size|too large|UPLOAD_MAX_BYTES|413|max(imum)? (upload|file)|bytes" },
+  { name = "uploads rejected", pattern = "reject|refus|4\\d\\d|4xx|fail" },
+]
+fixes = ["restore UPLOAD_MAX_BYTES and redeploy the API"]
